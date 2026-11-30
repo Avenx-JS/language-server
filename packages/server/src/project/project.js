@@ -1,6 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
-import { componentNameFromFile, PAGES_DIR } from '../avenx/core.js';
+import { PAGES_DIR } from '../avenx/adapter.js';
 import { parseConfig } from './config.js';
 import { isInside, pathKey, pathToUri } from './paths.js';
 import { ComponentRegistry } from './registry.js';
@@ -20,9 +20,11 @@ const SOURCES = [
 export class Project {
   /**
    * @param {string} configPath Absolute path of the avenx.config.json.
+   * @param {import('../avenx/adapter.js').AvenxCore} core The avenx-core this project is analysed with.
    */
-  constructor(configPath) {
+  constructor(configPath, core) {
     this.configPath = configPath;
+    this.core = core;
     this.root = dirname(configPath);
     this.rootUri = pathToUri(this.root);
     /** The URI the config diagnostics are published under (the client's spelling when open). */
@@ -100,7 +102,7 @@ export class Project {
       }
       return {
         kind: source.kind,
-        name: componentNameFromFile(name),
+        name: this.core.componentNameFromFile(name),
         cssPath: path.slice(0, -source.suffix.length) + source.css,
       };
     }

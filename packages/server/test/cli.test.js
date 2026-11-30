@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { resolveAvenxCore } from '../src/avenxCore.js';
+import { bundledAvenxCore, SUPPORTED_RANGE } from '../src/avenx/adapter.js';
 import { formatVersion, parseArgs, run, USAGE } from '../src/cli.js';
 import { version } from '../src/version.js';
 
@@ -56,10 +56,11 @@ describe('parseArgs', () => {
 });
 
 describe('run', () => {
-  it('prints the server version and "not found" without avenx-core', () => {
+  it('prints the server version and the bundled avenx-core without a project avenx-core', () => {
+    const bundled = bundledAvenxCore();
     expect(capture(['--version'])).toEqual({
       code: 0,
-      out: `avenx-language-server ${version}\navenx-core not found`,
+      out: `avenx-language-server ${version}\navenx-core ${bundled.version} (bundled, ${bundled.dir})`,
       err: '',
     });
   });
@@ -96,34 +97,21 @@ describe('run', () => {
   });
 });
 
-describe('resolveAvenxCore', () => {
-  it('finds avenx-core in a parent node_modules, like Node would', () => {
+describe('formatVersion', () => {
+  it('names the avenx-core installed in the project', () => {
     const project = join(tmp, 'project');
     const coreDir = installCore(project, { name: 'avenx-core', version: '1.2.3' });
     const nested = join(project, 'src', 'components');
     mkdirSync(nested, { recursive: true });
-
-    expect(resolveAvenxCore(nested)).toEqual({ version: '1.2.3', dir: coreDir });
-    expect(formatVersion(nested)).toBe(`avenx-language-server ${version}\navenx-core 1.2.3 (${coreDir})`);
+    expect(formatVersion(nested)).toBe(`avenx-language-server ${version}\navenx-core 1.2.3 (workspace, ${coreDir})`);
   });
 
-  it('prefers the nearest installation', () => {
-    const outer = join(tmp, 'outer');
-    installCore(outer, { name: 'avenx-core', version: '1.0.0' });
-    const inner = join(outer, 'packages', 'app');
-    const innerCore = installCore(inner, { name: 'avenx-core', version: '2.0.0' });
-    expect(resolveAvenxCore(inner)).toEqual({ version: '2.0.0', dir: innerCore });
-  });
-
-  it.each([
-    ['a broken manifest', '{ not json'],
-    ['a different package', { name: 'not-avenx', version: '1.0.0' }],
-    ['a manifest without version', { name: 'avenx-core' }],
-  ])('skips %s and keeps looking', (_, manifest) => {
-    const outer = join(tmp, `skip-${Math.random().toString(36).slice(2)}`);
-    const outerCore = installCore(outer, { name: 'avenx-core', version: '0.9.0' });
-    const inner = join(outer, 'app');
-    installCore(inner, manifest);
-    expect(resolveAvenxCore(inner)).toEqual({ version: '0.9.0', dir: outerCore });
+  it('flags a project avenx-core outside the supported range', () => {
+    const project = join(tmp, 'old');
+    const coreDir = installCore(project, { name: 'avenx-core', version: '0.9.0' });
+    expect(formatVersion(project)).toBe(
+      `avenx-language-server ${version}\navenx-core 0.9.0 (workspace, ${coreDir}), ` +
+        `outside the supported range ${SUPPORTED_RANGE}`,
+    );
   });
 });

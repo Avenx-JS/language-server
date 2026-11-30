@@ -1,7 +1,6 @@
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { componentNameFromFile } from '../../src/avenx/core.js';
 import { ComponentRegistry } from '../../src/project/registry.js';
 
 const root = resolve('/app/src');
@@ -78,16 +77,5 @@ describe('ComponentRegistry', () => {
     expect(r.deleteUnder(p('nothing-here'))).toBe(false);
     r.clear();
     expect(r.size).toBe(0);
-  });
-});
-
-describe('componentNameFromFile (via avenx-core)', () => {
-  it.each([
-    ['user-card.component.js', 'UserCard'],
-    ['user_card.component.js', 'UserCard'],
-    ['home.page.js', 'Home'],
-    ['order-history.page.js', 'OrderHistory'],
-  ])('%s → %s', (file, name) => {
-    expect(componentNameFromFile(file)).toBe(name);
   });
 });

@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
-import { SetTraceNotification } from 'vscode-languageserver/node';
+import { MessageType, SetTraceNotification, ShowMessageNotification } from 'vscode-languageserver/node';
+import { AvenxCoreResolver } from './avenx/adapter.js';
 import { buildCapabilities, validateFeatures } from './capabilities.js';
 import { negotiatePositionEncoding } from './documents/positions.js';
 import { DocumentStore } from './documents/store.js';
@@ -42,13 +43,21 @@ export function createServer(connection, { features = defaultFeatures } = {}) {
         const clientCapabilities = params.capabilities ?? {};
         const positionEncoding = negotiatePositionEncoding(clientCapabilities);
         const documents = new DocumentStore({ encoding: positionEncoding, logger });
+        const cores = new AvenxCoreResolver({
+          logger,
+          preferWorkspace: initializationOptions.useWorkspaceAvenxCore !== false,
+          // A notification, not window/showMessageRequest: there is nothing to answer.
+          warn: (message) =>
+            connection.sendNotification(ShowMessageNotification.type, { type: MessageType.Warning, message }),
+        });
         const context = {
           connection,
           logger,
           clientCapabilities,
           positionEncoding,
           documents,
-          projects: new ProjectModel({ documents, logger }),
+          cores,
+          projects: new ProjectModel({ documents, logger, cores }),
           initializationOptions,
           workspaceFolders: resolveWorkspaceFolders(params),
           onRequest: (type, handler) => connection.onRequest(type, guardRequest(type, handler, { logger, isShutdown })),

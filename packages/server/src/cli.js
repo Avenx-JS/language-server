@@ -1,4 +1,4 @@
-import { resolveAvenxCore } from './avenxCore.js';
+import { describeAvenxCore, locateAvenxCore } from './avenx/adapter.js';
 import { SERVER_NAME } from './server.js';
 import { startServer } from './start.js';
 import { version } from './version.js';
@@ -12,7 +12,7 @@ Transports (default: --stdio):
 
 Options:
   --clientProcessId=<pid>  Exit when the client process ends
-  --version, -v            Print the server and the resolved avenx-core version
+  --version, -v            Print the server version and the avenx-core it uses
   --help, -h               Print this help`;
 
 /**
@@ -77,16 +77,15 @@ export function parseArgs(argv) {
 }
 
 /**
- * The `--version` output: the server version and the avenx-core version Node
- * resolves from `cwd`.
+ * The `--version` output: the server version and the avenx-core it would use
+ * for a project in `cwd`: the one installed there, else the bundled one.
+ * Reads `package.json` files only; nothing from avenx-core is executed.
  * @param {string} cwd
  * @returns {string}
  */
 export function formatVersion(cwd) {
-  const core = resolveAvenxCore(cwd);
-  return [`${SERVER_NAME} ${version}`, core ? `avenx-core ${core.version} (${core.dir})` : 'avenx-core not found'].join(
-    '\n',
-  );
+  const core = locateAvenxCore(cwd);
+  return [`${SERVER_NAME} ${version}`, core ? describeAvenxCore(core) : 'avenx-core not found'].join('\n');
 }
 
 /**

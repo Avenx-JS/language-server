@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { basename, dirname, relative, sep } from 'node:path';
 import { FileChangeType } from 'vscode-languageserver/node';
-import { CONFIG_FILE_NAME } from '../avenx/core.js';
+import { AvenxCoreResolver, CONFIG_FILE_NAME } from '../avenx/adapter.js';
 import { formatError } from '../logger.js';
 import { isInside, pathKey, uriToPath } from './paths.js';
 import { IGNORED_DIR_NAMES, Project, walk } from './project.js';
@@ -31,10 +31,12 @@ export class ProjectModel {
    * @param {object} options
    * @param {import('../documents/store.js').DocumentStore} options.documents
    * @param {import('../logger.js').Logger} [options.logger]
+   * @param {AvenxCoreResolver} [options.cores] Picks the avenx-core of each project.
    */
-  constructor({ documents, logger }) {
+  constructor({ documents, logger, cores = new AvenxCoreResolver({ logger }) }) {
     this._documents = documents;
     this._logger = logger;
+    this._cores = cores;
     /** @type {Map<string, string>} pathKey → folder path */
     this._folders = new Map();
     /** @type {Map<string, Project>} pathKey(root) → project */
@@ -204,11 +206,14 @@ export class ProjectModel {
       if (this._ignoredForDiscovery(configPath)) {
         continue;
       }
-      const project = new Project(configPath);
+      const project = new Project(configPath, await this._cores.forRoot(dirname(configPath)));
       const document = await this._readConfig(project);
       if (!document) {
         continue;
       }
+      this._logger?.info(
+        `Avenx project ${project.root} uses avenx-core ${project.core.version} (${project.core.source}).`,
+      );
       project.applyConfig(document);
       this._projects.set(pathKey(project.root), project);
       created.push(project);

@@ -1,0 +1,385 @@
+/**
+ * The single place where the server touches avenx-core (NFR-1).
+ *
+ * Nothing else in the server imports `avenx-core`: when its internal API
+ * changes, only this module changes. The server prefers the avenx-core
+ * installed in the user's project (resolved like `require.resolve` from the
+ * project root) and falls back to the copy bundled with the server.
+ *
+ * APIs differ between avenx-core versions (the published 1.0.0-rc.1 has no
+ * `avenx-core/integration` and no `findAccessibilityIssues`), so every API but
+ * `componentNameFromFile` is optional: it is `null` when the loaded version
+ * lacks it, and `AvenxCore.missing` lists what is absent.
+ *
+ * Bridged until avenx-core offers an API (upstream issues, see #5):
+ * - The config schema is a copy of `schema/avenx.config.schema.json` from
+ *   avenx-js main (generated from CONFIG_SCHEMA, last changed in c6d0995, 2026-11-24):
+ *   the published rc.1 package does not contain it.
+ * - Project roots are found by `avenx.config.json`. avenx-core's
+ *   `findProjectRoot` looks for `package.json` instead.
+ * - The component scan follows the compiler (`processComponents` /
+ *   `collectComponentNames`: every `*.component.js` below `srcDir`, every
+ *   `*.page.js` below `srcDir/pages`). avenx-core's `findRegisteredComponents`
+ *   returns names only, scans `src/components` only and caches for 2 s.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import semver from 'semver';
+import { formatError } from '../logger.js';
+import { pathKey } from '../project/paths.js';
+
+export const CONFIG_FILE_NAME = 'avenx.config.json';
+
+/** Compiler defaults for the options the project model reads. */
+export const CONFIG_DEFAULTS = Object.freeze({ srcDir: 'src', distDir: 'dist' });
+
+/** Directory below `srcDir` the compiler scans for pages. */
+export const PAGES_DIR = 'pages';
+
+let schema;
+
+/**
+ * The avenx.config.json JSON schema (draft-07).
+ * @returns {object}
+ */
+export function configSchema() {
+  schema ??= JSON.parse(readFileSync(new URL('./avenx.config.schema.json', import.meta.url), 'utf8'));
+  return schema;
+}
+
+const serverPackage = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+
+/**
+ * The avenx-core versions the server supports: the range it depends on itself.
+ * A workspace avenx-core outside it is still used, with a warning.
+ */
+export const SUPPORTED_RANGE = serverPackage.dependencies['avenx-core'];
+
+/**
+ * @param {string} version
+ * @returns {boolean} Whether `version` lies in {@link SUPPORTED_RANGE}, pre-releases included.
+ */
+export function isSupportedVersion(version) {
+  return semver.satisfies(version, SUPPORTED_RANGE, { includePrerelease: true });
+}
+
+/**
+ * @typedef {object} AvenxCoreLocation
+ * @property {string} version From the package's `package.json`.
+ * @property {string} dir The package directory.
+ */
+
+/**
+ * Finds the `avenx-core` package Node would resolve from `fromDir`, the way a
+ * project's own build would see it.
+ *
+ * Only `package.json` is read; nothing from the package is executed.
+ * `require.resolve('avenx-core/package.json')` is not used because
+ * avenx-core's `exports` map does not expose it.
+ * @param {string} fromDir
+ * @returns {AvenxCoreLocation | null}
+ */
+export function resolveAvenxCore(fromDir) {
+  const lookupPaths = createRequire(join(resolve(fromDir), 'noop.js')).resolve.paths('avenx-core') ?? [];
+  for (const nodeModules of lookupPaths) {
+    const dir = join(nodeModules, 'avenx-core');
+    const manifest = join(dir, 'package.json');
+    if (!existsSync(manifest)) {
+      continue;
+    }
+    try {
+      const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+      if (pkg.name === 'avenx-core' && typeof pkg.version === 'string') {
+        return { version: pkg.version, dir };
+      }
+    } catch {
+      // An unreadable or broken manifest is not a usable avenx-core; keep looking.
+    }
+  }
+  return null;
+}
+
+/**
+ * The avenx-core bundled with the server (its own dependency).
+ * @returns {AvenxCoreLocation | null} Null only for a broken server installation.
+ */
+export function bundledAvenxCore() {
+  return resolveAvenxCore(dirname(fileURLToPath(import.meta.url)));
+}
+
+/**
+ * The avenx-core the server would use for a project at `root`: the workspace
+ * installation if there is one, else the bundled one. Reads `package.json`
+ * files only, so it is safe for `--version`.
+ * @param {string} root
+ * @param {{ preferWorkspace?: boolean }} [options]
+ * @returns {(AvenxCoreLocation & { source: 'workspace' | 'bundled', supported: boolean }) | null}
+ */
+export function locateAvenxCore(root, { preferWorkspace = true } = {}) {
+  const workspace = preferWorkspace ? resolveAvenxCore(root) : null;
+  if (workspace) {
+    return { ...workspace, source: 'workspace', supported: isSupportedVersion(workspace.version) };
+  }
+  const bundled = bundledAvenxCore();
+  return bundled && { ...bundled, source: 'bundled', supported: isSupportedVersion(bundled.version) };
+}
+
+/**
+ * One-line description of a located avenx-core, as used in the log and in
+ * `--version`: `avenx-core 1.0.0 (workspace, /path/to/avenx-core)`.
+ * @param {{ version: string, dir: string, source: string, supported: boolean }} core
+ * @returns {string}
+ */
+export function describeAvenxCore(core) {
+  const text = `avenx-core ${core.version} (${core.source}, ${core.dir})`;
+  return core.supported ? text : `${text}, outside the supported range ${SUPPORTED_RANGE}`;
+}
+
+/**
+ * Structured diagnostic record of the avenx-core diagnostic channel
+ * (`lib/compiler/diagnostics/diagnostic.schema.json`). `line` and `column`
+ * are 1-based, columns in UTF-16 code units; see `AvenxDocument.rangeAt*`.
+ * @typedef {object} AvenxDiagnosticRecord
+ * @property {string | null} file The file path, or null if unknown.
+ * @property {string} code `AVX_…`
+ * @property {'warning' | 'error'} severity Severity level.
+ * @property {string} message Message text without colors, code bracket or code frame.
+ * @property {number} [line] 1-based line, where available.
+ * @property {number} [column] 1-based column, where available.
+ * @property {string} [frame] Caret-formatted code frame, if available.
+ */
+
+/** Where each API comes from: entry point and export name. */
+const APIS = {
+  componentNameFromFile: ['tooling', 'componentNameFromFile'],
+  findProjectRoot: ['tooling', 'findProjectRoot'],
+  findRegisteredComponents: ['tooling', 'findRegisteredComponents'],
+  findInvalidComponentTags: ['tooling', 'findInvalidComponentTags'],
+  findAccessibilityIssues: ['tooling', 'findAccessibilityIssues'],
+  avenxTemplateParser: ['tooling', 'avenxTemplateParser'],
+  ComponentParser: ['integration', 'ComponentParser'],
+  StyleProcessor: ['integration', 'StyleProcessor'],
+  BuildError: ['integration', 'BuildError'],
+  AvenxErrorCodes: ['integration', 'AvenxErrorCodes'],
+};
+
+/** Entry points loaded with the core. `tooling` must load, the others may be absent. */
+const ENTRIES = { tooling: 'avenx-core/tooling', integration: 'avenx-core/integration' };
+
+/** Loaded on demand: it imports `prettier`, which avenx-core does not depend on. */
+const PRETTIER_PLUGIN_ENTRY = 'avenx-core/tooling/prettierPlugin';
+
+/**
+ * A loaded avenx-core. Use the methods and API properties of this object;
+ * never import avenx-core anywhere else.
+ */
+export class AvenxCore {
+  /**
+   * @param {AvenxCoreLocation & { source: 'workspace' | 'bundled' }} location
+   * @param {Record<string, object | null>} modules The loaded entry points, `null` when absent.
+   */
+  constructor(location, modules) {
+    /** @type {'workspace' | 'bundled'} */
+    this.source = location.source;
+    this.version = location.version;
+    this.dir = location.dir;
+    this.supported = isSupportedVersion(location.version);
+    /** @type {string[]} Names of the APIs this version does not offer. */
+    this.missing = [];
+
+    /** @type {((fileName: string) => string)} */
+    this._componentNameFromFile = undefined;
+    /** @type {((projectRoot: string, componentsDir?: string) => string[]) | null} */
+    this.findRegisteredComponents = null;
+    /** @type {((filePath: string, fallbackRoot: string) => string) | null} */
+    this.findProjectRoot = null;
+    /** @type {Function | null} */
+    this.findInvalidComponentTags = null;
+    /** @type {Function | null} */
+    this.findAccessibilityIssues = null;
+    /** @type {object | null} */
+    this.avenxTemplateParser = null;
+    /** @type {Function | null} */
+    this.ComponentParser = null;
+    /** @type {Function | null} */
+    this.StyleProcessor = null;
+    /** @type {Function | null} */
+    this.BuildError = null;
+    /** @type {Record<string, string> | null} */
+    this.AvenxErrorCodes = null;
+
+    for (const [api, [entry, name]] of Object.entries(APIS)) {
+      const value = modules[entry]?.[name];
+      if (value === undefined) {
+        this.missing.push(api);
+      }
+      this[api === 'componentNameFromFile' ? '_componentNameFromFile' : api] = value ?? null;
+    }
+    if (typeof this._componentNameFromFile !== 'function') {
+      throw new Error('avenx-core/tooling does not export componentNameFromFile.');
+    }
+    this._prettierPlugin = undefined;
+  }
+
+  /**
+   * The registered name of a component or page file, as the compiler derives
+   * it (`user-card.component.js` → `UserCard`, `home.page.js` → `Home`).
+   * @param {string} fileName A base name ending in `.component.js` or `.page.js`.
+   * @returns {string}
+   */
+  componentNameFromFile(fileName) {
+    // avenx-core only strips ".component.js"; strip ".page.js" first so pages
+    // get the same PascalCase derivation the compiler applies to them.
+    return this._componentNameFromFile(fileName.replace(/\.page\.js$/, ''));
+  }
+
+  /**
+   * The Prettier plugin for Avenx templates. Loaded on first use, because it
+   * needs `prettier`, which only the project may have installed.
+   * @returns {Promise<object | null>} Null when it cannot be loaded.
+   */
+  async prettierPlugin() {
+    this._prettierPlugin ??= importEntry(this.dir, PRETTIER_PLUGIN_ENTRY).then(
+      (module) => module.default ?? module,
+      () => null,
+    );
+    return this._prettierPlugin;
+  }
+
+  /** @returns {string} See {@link describeAvenxCore}. */
+  describe() {
+    return describeAvenxCore(this);
+  }
+}
+
+/**
+ * Loads (executes) the avenx-core package at `location.dir`.
+ * @param {AvenxCoreLocation & { source: 'workspace' | 'bundled' }} location
+ * @returns {Promise<AvenxCore>} Rejects when `avenx-core/tooling` cannot be loaded.
+ */
+export async function loadAvenxCore(location) {
+  const modules = {};
+  for (const [entry, specifier] of Object.entries(ENTRIES)) {
+    try {
+      modules[entry] = await importEntry(location.dir, specifier);
+    } catch (error) {
+      if (entry === 'tooling') {
+        throw error;
+      }
+      modules[entry] = null;
+    }
+  }
+  return new AvenxCore(location, modules);
+}
+
+/**
+ * Imports an export of the avenx-core package in `dir`. The specifier is
+ * resolved from inside the package (self-reference), so it honours the
+ * package's `exports` map and cannot pick up another installation.
+ * @param {string} dir
+ * @param {string} specifier
+ * @returns {Promise<object>}
+ */
+async function importEntry(dir, specifier) {
+  const resolved = createRequire(join(dir, 'package.json')).resolve(specifier);
+  return import(pathToFileURL(resolved).href);
+}
+
+/**
+ * Hands out the avenx-core for each project root, loading every installation
+ * once. A workspace installation that cannot be loaded, or lacks
+ * `componentNameFromFile`, falls back to the bundled one.
+ */
+export class AvenxCoreResolver {
+  /**
+   * @param {object} [options]
+   * @param {import('../logger.js').Logger} [options.logger]
+   * @param {boolean} [options.preferWorkspace] False: always use the bundled avenx-core
+   *   (e.g. for an untrusted workspace, since loading the workspace copy runs its code).
+   * @param {(message: string) => void} [options.warn] Shows a warning to the user
+   *   (`window/showMessage`); called once per installation outside {@link SUPPORTED_RANGE}.
+   */
+  constructor({ logger, preferWorkspace = true, warn } = {}) {
+    this._logger = logger;
+    this._preferWorkspace = preferWorkspace;
+    this._warn = warn;
+    /** @type {Map<string, Promise<AvenxCore>>} pathKey(dir) → core */
+    this._cores = new Map();
+    /** @type {Promise<AvenxCore> | undefined} */
+    this._bundled = undefined;
+  }
+
+  /**
+   * The avenx-core for a project root.
+   * @param {string} root
+   * @returns {Promise<AvenxCore>} Rejects only when the bundled avenx-core is broken.
+   */
+  async forRoot(root) {
+    const workspace = this._preferWorkspace ? resolveAvenxCore(root) : null;
+    if (workspace) {
+      const core = await this._load({ ...workspace, source: 'workspace' }).catch(() => null);
+      if (core) {
+        return core;
+      }
+    }
+    return this.bundled();
+  }
+
+  /** @returns {Promise<AvenxCore>} The avenx-core bundled with the server. */
+  bundled() {
+    this._bundled ??= (async () => {
+      const location = bundledAvenxCore();
+      if (!location) {
+        throw new Error('The bundled avenx-core is missing; reinstall avenx-language-server.');
+      }
+      return this._load({ ...location, source: 'bundled' });
+    })();
+    return this._bundled;
+  }
+
+  /**
+   * @param {AvenxCoreLocation & { source: 'workspace' | 'bundled' }} location
+   * @returns {Promise<AvenxCore>}
+   */
+  _load(location) {
+    const key = pathKey(location.dir);
+    let loading = this._cores.get(key);
+    if (!loading) {
+      loading = loadAvenxCore(location).then(
+        (core) => {
+          this._loaded(core);
+          return core;
+        },
+        (error) => {
+          this._logger?.warn(
+            `Cannot load avenx-core ${location.version} (${location.source}, ${location.dir}); ` +
+              `${location.source === 'workspace' ? 'using the bundled avenx-core instead' : 'no avenx-core available'}: ` +
+              formatError(error),
+          );
+          throw error;
+        },
+      );
+      this._cores.set(key, loading);
+    }
+    return loading;
+  }
+
+  /**
+   * @param {AvenxCore} core
+   */
+  _loaded(core) {
+    this._logger?.info(`Using ${core.describe()}.`);
+    if (core.missing.length > 0) {
+      this._logger?.debug(`avenx-core ${core.version} does not provide: ${core.missing.join(', ')}.`);
+    }
+    if (!core.supported) {
+      const message =
+        `The project's avenx-core ${core.version} is outside the range ${SUPPORTED_RANGE} this Avenx language ` +
+        'server supports. Some features may not work; update avenx-core or the language server.';
+      this._logger?.warn(message);
+      this._warn?.(message);
+    }
+  }
+}

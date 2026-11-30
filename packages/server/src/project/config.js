@@ -1,6 +1,6 @@
 import Ajv from 'ajv';
 import { findNodeAtLocation, parseTree, printParseErrorCode } from 'jsonc-parser';
-import { CONFIG_DEFAULTS, configSchema } from '../avenx/core.js';
+import { CONFIG_DEFAULTS, configSchema } from '../avenx/adapter.js';
 
 /**
  * @typedef {object} ConfigProblem

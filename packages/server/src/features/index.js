@@ -34,8 +34,10 @@ import { projectsFeature } from './projects.js';
  *   The negotiated position encoding; every position sent or received uses it.
  * @property {import('../documents/store.js').DocumentStore} documents
  *   Open documents, with a fallback to the file on disk.
+ * @property {import('../avenx/adapter.js').AvenxCoreResolver} cores
+ *   Hands out the avenx-core for a project root. Use `project.core` for files of a known project.
  * @property {import('../project/model.js').ProjectModel} projects
- *   The Avenx projects of the workspace and their component registries.
+ *   The Avenx projects of the workspace and their component registries; each project has its `core`.
  * @property {Record<string, unknown>} initializationOptions
  *   The client's `initializationOptions`, always an object.
  * @property {import('vscode-languageserver/node').WorkspaceFolder[]} workspaceFolders
