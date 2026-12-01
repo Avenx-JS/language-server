@@ -1,0 +1,192 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`region splitting > avenx-core template component.component.css 1`] = `
+"
+globalBlock (global) 0-94 "<@global>\\n    @def primary #6366f1;\\n    @def dark #1e1b4b;\\n    @def white #ffffff;\\n</ @global>"
+other 94-96 "\\n\\n"
+cssBlock (css) 96-615 "<@css>\\n    container {\\n        padding: 2rem;\\n        border: 2px solid @dark;\\n        border-radius: 1rem;\\n        text-align: center;\\n        background: @white;\\n    }\\n\\n    title {\\n        color: @dark;\\n        margin-top: 0;\\n    }\\n\\n    text {\\n        font-size: 1.2rem;\\n        font-weight: bold;\\n    }\\n\\n    button {\\n        background: @primary;\\n        color: white;\\n        padding: 0.5rem 1rem;\\n        border: none;\\n        border-radius: 0.25rem;\\n        cursor: pointer;\\n        margin: 0.5rem;\\n    }\\n</ @css>"
+other 615-616 "\\n"
+"
+`;
+
+exports[`region splitting > avenx-core template component.component.js 1`] = `
+"
+declaration (state) 0-19 "<state count=\\"0\\" />"
+template 19-21 "\\n\\n"
+declaration (action) 21-67 "<action name=\\"reset\\">\\n    count = 0;\\n</action>"
+  actionBody (action) 42-58 @ <action> "\\n    count = 0;\\n"
+template 67-69 "\\n\\n"
+declaration (action) 69-133 "<action name=\\"notify\\">\\n    $emit('notify', { count });\\n</action>"
+  actionBody (action) 91-124 @ <action> "\\n    $emit('notify', { count });\\n"
+template 133-445 "\\n\\n<div>\\n    <@css container />\\n    <h1 @css title>{{ name }} Component</h1>\\n    <p @css text>Current count: {{ count }}</p>\\n    <button @css button @click=\\"count++\\">Increment</button>\\n    <button @css button @click=\\"reset()\\">Reset</button>\\n    <button @css button @click=\\"notify()\\">Notify Parent</button>\\n</div>\\n"
+  expression (interpolation) 185-191 @ <h1> " name "
+  expression (interpolation) 243-250 @ <p> " count "
+  expression (event) 289-296 @ <button @click> "count++"
+  expression (event) 349-356 @ <button @click> "reset()"
+  expression (event) 405-413 @ <button @click> "notify()"
+"
+`;
+
+exports[`region splitting > avenx-core template page.page.css 1`] = `
+"
+cssBlock (css) 0-77 "<@css>\\ncontainer {\\n    padding: 20px;\\n    font-family: sans-serif;\\n}\\n</ @css>"
+other 77-78 "\\n"
+"
+`;
+
+exports[`region splitting > avenx-core template page.page.js 1`] = `
+"
+declaration (state) 0-28 "<state title=\\"{{ name }}\\" />"
+template 28-126 "\\n\\n<div @css container>\\n    <h1>{{ title }}</h1>\\n    <p>Welcome to the {{ name }} page.</p>\\n</div>\\n"
+  expression (interpolation) 61-68 @ <h1> " title "
+  expression (interpolation) 100-106 @ <p> " name "
+"
+`;
+
+exports[`region splitting > broken input missing-close-braces.component.js 1`] = `
+"
+declaration (state) 0-20 "<state name=\\"Ada\\" />"
+template 20-147 "\\n<p>Hello, {{ name </p>\\n<p title=\\"{{ name\\">{{ name }}</p>\\n<p>{{ first {{ second }}</p>\\n<button @click=\\"name = 'x'\\">ok</button>\\n"
+  expression (interpolation) [unterminated] 33-39 @ <p> " name "
+  expression (interpolation) [unterminated] 56-61 @ <p title> " name"
+  expression (interpolation) 65-71 @ <p> " name "
+  expression (interpolation) [unterminated] 83-90 @ <p> " first "
+  expression (interpolation) 92-100 @ <p> " second "
+  expression (event) 123-133 @ <button @click> "name = 'x'"
+"
+`;
+
+exports[`region splitting > broken input unclosed-action.component.js 1`] = `
+"
+declaration (state) 0-19 "<state count=\\"0\\" />"
+template 19-20 "\\n"
+declaration (action) [unterminated] 20-83 "<action name=\\"increment\\">\\n  if (count < 10) {\\n    count++;\\n  }\\n"
+  actionBody (action) [unterminated] 45-83 @ <action> "\\n  if (count < 10) {\\n    count++;\\n  }\\n"
+declaration (action) 83-127 "<action name=\\"reset\\">\\n  count = 0;\\n</action>"
+  actionBody (action) 104-118 @ <action> "\\n  count = 0;\\n"
+template 127-187 "\\n<p>{{ count }}</p>\\n<button @click=\\"increment()\\">+</button>\\n"
+  expression (interpolation) 133-140 @ <p> " count "
+  expression (event) 163-174 @ <button @click> "increment()"
+"
+`;
+
+exports[`region splitting > broken input unclosed-block.component.css 1`] = `
+"
+globalBlock (global) [unterminated] 0-35 "<@global>\\n  @def primary #6366f1;\\n\\n"
+cssBlock (css) 35-84 "<@css>\\n  card {\\n    color: @primary;\\n  }\\n</ @css>"
+other 84-85 "\\n"
+"
+`;
+
+exports[`region splitting > broken input unclosed-comment.component.js 1`] = `
+"
+declaration (state) 0-15 "<state a=\\"1\\" />"
+template 15-122 "\\n<!-- TODO: finish this\\n<p>{{ a }}</p>\\n<@if (a > 0)>\\n  <span>{{ a }}</span>\\n</@if\\n<p @click=\\"a++\\">{{ a</p>\\n"
+  expression (interpolation) 44-47 @ <p> " a "
+  expression (blockHeader) 58-66 @ <@if> " (a > 0)"
+  expression (interpolation) 78-81 @ <span> " a "
+  expression (event) 108-111 @ <p @click> "a++"
+  expression (interpolation) [unterminated] 115-117 @ <p> " a"
+"
+`;
+
+exports[`region splitting > broken input unclosed-declaration.component.js 1`] = `
+"
+declaration (state) [unterminated] 0-17 "<state count=\\"0\\"\\n"
+declaration (computed) [unterminated] 17-58 "<computed name=\\"double\\" value=\\"count * 2\\n"
+  expression (computed) [unterminated] 48-58 @ <computed value> "count * 2\\n"
+declaration (action) 58-94 "<action name=\\"inc\\">count++;</action>"
+  actionBody (action) 77-85 @ <action> "count++;"
+template 94-115 "\\n<p>{{ double }}</p>\\n"
+  expression (interpolation) 100-108 @ <p> " double "
+"
+`;
+
+exports[`region splitting > broken input unclosed-tag.component.js 1`] = `
+"
+declaration (state) 0-22 "<state open=\\"false\\" />"
+template 22-144 "\\n<button class=\\"toggle\\" @click=\\"open = !op\\n<div data-ax-show=\\"open\\">\\n  <p>{{ open }}</p>\\n</div>\\n<input value=\\"{{ open }}\\"\\n"
+  expression (event) [unterminated] 54-65 @ <button @click> "open = !op\\n"
+  expression (directive) 84-88 @ <div data-ax-show> "open"
+  expression (interpolation) 98-104 @ <p> " open "
+  expression (interpolation) 134-140 @ <input value> " open "
+"
+`;
+
+exports[`region splitting > docs example chart-card.component.js 1`] = `
+"
+template 0-42 "<!-- docs/core-concepts/components.md -->\\n"
+declaration (action) 42-367 "<action name=\\"onMount\\">\\n  // Access root element safely inside onMount\\n  const rootNode = this.$element; // or this.el\\n  console.log('Component root tag:', rootNode.tagName);\\n\\n  // Attach third-party library (e.g. Chart.js, Tippy.js, D3)\\n  this.chartInstance = new Chart(rootNode.querySelector('.canvas'), { ... });\\n</action>"
+  actionBody (action) 65-358 @ <action> "\\n  // Access root element safely inside onMount\\n  const rootNode = this.$element; // or this.el\\n  console.log('Component root tag:', rootNode.tagName);\\n\\n  // Attach third-party library (e.g. Chart.js, Tippy.js, D3)\\n  this.chartInstance = new Chart(rootNode.querySelector('.canvas'), { ... });\\n"
+template 367-369 "\\n\\n"
+declaration (action) 369-470 "<action name=\\"onUnmount\\">\\n  if (this.chartInstance) {\\n    this.chartInstance.destroy();\\n  }\\n</action>"
+  actionBody (action) 394-461 @ <action> "\\n  if (this.chartInstance) {\\n    this.chartInstance.destroy();\\n  }\\n"
+template 470-539 "\\n\\n<div class=\\"chart-card\\">\\n  <canvas class=\\"canvas\\"></canvas>\\n</div>\\n"
+"
+`;
+
+exports[`region splitting > docs example greet.component.js 1`] = `
+"
+template 0-42 "<!-- docs/core-concepts/components.md -->\\n"
+declaration (state) 42-87 "<state username=\\"Guest\\" isLoggedIn=\\"false\\" />"
+template 87-88 "\\n"
+declaration (computed) 88-183 "<computed name=\\"greeting\\" value=\\"isLoggedIn ? 'Welcome back, ' + username : 'Hello, Guest!'\\" />"
+  expression (computed) 121-179 @ <computed value> "isLoggedIn ? 'Welcome back, ' + username : 'Hello, Guest!'"
+template 183-184 "\\n"
+declaration (action) 184-269 "<action name=\\"login\\"> state.username = \\"Jane Doe\\"; state.isLoggedIn = true; </action>"
+  actionBody (action) 205-260 @ <action> " state.username = \\"Jane Doe\\"; state.isLoggedIn = true; "
+template 269-370 "\\n<div class=\\"greet-box\\">\\n  <h3>{{ greeting }}</h3>\\n  <button @click=\\"login()\\">Log In</button>\\n</div>\\n"
+  expression (interpolation) 302-312 @ <h3> " greeting "
+  expression (event) 338-345 @ <button @click> "login()"
+"
+`;
+
+exports[`region splitting > docs example home.page.js 1`] = `
+"
+template 0-108 "<!-- composed from docs/core-concepts/components.md, defer.md, events.md and api-reference/component.md -->\\n"
+declaration (state) 108-143 "<state currentView=\\"ProfileCard\\" />"
+template 143-144 "\\n"
+declaration (action) 144-216 "<action name=\\"showProfile\\"> state.currentView = 'ProfileCard'; </action>"
+  actionBody (action) 171-207 @ <action> " state.currentView = 'ProfileCard'; "
+template 216-217 "\\n"
+declaration (action) 217-291 "<action name=\\"showSettings\\"> state.currentView = 'SettingsCard'; </action>"
+  actionBody (action) 245-282 @ <action> " state.currentView = 'SettingsCard'; "
+template 291-859 "\\n\\n<div>\\n  <button @click=\\"showProfile()\\">Profile</button>\\n  <button @click=\\"showSettings()\\">Settings</button>\\n  <Component :is=\\"{{ currentView }}\\" />\\n  <input aria-label=\\"Message\\" @input=\\"state.inputValue = event.target.value\\" />\\n  <@if (this.props.items.length === 0)>\\n    <p>Empty</p>\\n  <@elseif user.isMember>\\n    <p>Member</p>\\n  <@else>\\n    <@for item=\\"user\\" in=\\"users\\" key=\\"user.id\\">\\n      <span :[attrName]=\\"value\\">{{ user.name }}</span>\\n    </@for>\\n  </@if>\\n  <@defer when=\\"state.showDetails\\">\\n    <HeavyChart data=\\"{{ state.chartData }}\\" />\\n  </@defer>\\n</div>\\n"
+  expression (event) 317-330 @ <button @click> "showProfile()"
+  expression (event) 367-381 @ <button @click> "showSettings()"
+  expression (interpolation) 421-434 @ <Component :is> " currentView "
+  expression (event) 479-516 @ <input @input> "state.inputValue = event.target.value"
+  expression (blockHeader) 527-559 @ <@if> " (this.props.items.length === 0)"
+  expression (blockHeader) 588-602 @ <@elseif> " user.isMember"
+  expression (forHeader) 641-678 @ <@for> " item=\\"user\\" in=\\"users\\" key=\\"user.id\\""
+  expression (dynamicAttributeName) 694-702 @ <span :[attrName]> "attrName"
+  expression (dynamicAttributeValue) 705-710 @ <span :[attrName]> "value"
+  expression (interpolation) 714-725 @ <span> " user.name "
+  expression (deferTrigger) 772-789 @ <@defer when> "state.showDetails"
+  expression (interpolation) 816-833 @ <HeavyChart data> " state.chartData "
+"
+`;
+
+exports[`region splitting > docs example template-expressions.component.js 1`] = `
+"
+template 0-52 "<!-- docs/core-concepts/template-expressions.md -->\\n"
+declaration (resource) 52-143 "<resource name=\\"users\\">\\n  return fetch('/api/users').then((res) => res.json());\\n</resource>"
+  actionBody (resource) 75-132 @ <resource> "\\n  return fetch('/api/users').then((res) => res.json());\\n"
+template 143-145 "\\n\\n"
+declaration (action) 145-291 "<action name=\\"onMount\\">\\n  this._timer = setInterval(() => this.state.count++, 1000);\\n  window.addEventListener('resize', this.onResize);\\n</action>"
+  actionBody (action) 168-282 @ <action> "\\n  this._timer = setInterval(() => this.state.count++, 1000);\\n  window.addEventListener('resize', this.onResize);\\n"
+template 291-292 "\\n"
+declaration (state) 292-411 "<state rawBio=\\"<strong>Software Engineer</strong> &amp; Open Source Contributor\\" isActive=\\"true\\" isSubmitting=\\"true\\" />"
+template 411-412 "\\n"
+declaration (computed) 412-469 "<computed name=\\"label\\" value=\\"count ? 'some' : 'none'\\" />"
+  expression (computed) 442-465 @ <computed value> "count ? 'some' : 'none'"
+template 469-899 "\\n\\n<div class=\\"user-bio\\">\\n  {{{ state.rawBio }}}\\n</div>\\n<button disabled=\\"{{ state.isSubmitting }}\\">Submit</button>\\n<div data-ax-class=\\"{ active: state.isActive, inactive: !state.isActive }\\"></div>\\n<form @submit.prevent=\\"save()\\">\\n  <button type=\\"submit\\">Save</button>\\n</form>\\n<ul>\\n  <@for item in state.items key=\\"item.id\\">\\n    <li>{{ item.name }}</li>\\n  </@for>\\n</ul>\\n\\n<p data-ax-show=\\"state.items.length === 0\\">No items yet.</p>\\n"
+  expression (rawInterpolation) 499-513 @ <div> " state.rawBio "
+  expression (interpolation) 544-564 @ <button disabled> " state.isSubmitting "
+  expression (directive) 604-657 @ <div data-ax-class> "{ active: state.isActive, inactive: !state.isActive }"
+  expression (event) 689-695 @ <form @submit.prevent> "save()"
+  expression (forHeader) 756-790 @ <@for> " item in state.items key=\\"item.id\\""
+  expression (interpolation) 802-813 @ <li> " item.name "
+  expression (directive) 855-879 @ <p data-ax-show> "state.items.length === 0"
+"
+`;

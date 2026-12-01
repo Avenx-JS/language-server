@@ -21,6 +21,9 @@
  *   `collectComponentNames`: every `*.component.js` below `srcDir`, every
  *   `*.page.js` below `srcDir/pages`). avenx-core's `findRegisteredComponents`
  *   returns names only, scans `src/components` only and caches for 2 s.
+ * - The region model (#7) reads markup with avenx-core's own lexer and
+ *   declaration scanner (`tokenizeMarkup`, `scanTags`, …). No entry point
+ *   exports them, so they are imported by file path, see {@link MarkupParser}.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -172,6 +175,66 @@ const ENTRIES = { tooling: 'avenx-core/tooling', integration: 'avenx-core/integr
 const PRETTIER_PLUGIN_ENTRY = 'avenx-core/tooling/prettierPlugin';
 
 /**
+ * The avenx-core internals that make up a {@link MarkupParser}, by path inside
+ * the package. Identical in 1.0.0-rc.1 and on avenx-js main (2026-11).
+ */
+const PARSER_MODULES = {
+  markupLexer: 'lib/core/utils/markupLexer.js',
+  tagScanner: 'lib/compiler/parser/tokenizer.js',
+  htmlTree: 'lib/compiler/parser/htmlTree.js',
+  declarations: 'lib/compiler/parser/declarations.js',
+};
+
+/** `DECLARATION_TAGS` of 1.0.0-rc.1, which does not export it (main does). */
+const RC1_DECLARATION_TAGS = ['state', 'computed', 'action', 'resource', 'contract', '@contract'];
+
+/**
+ * avenx-core's own readers for template markup and declarations, as the
+ * compiler uses them. All offsets are UTF-16 offsets into the string passed in.
+ * @typedef {object} MarkupParser
+ * @property {(source: string) => object[]} tokenizeMarkup The one template lexer
+ *   (`lib/core/utils/markupLexer.js`); never throws, tokens tile the source.
+ * @property {(source: string, start: number) => number} interpolationEnd End of the
+ *   `{{ }}` / `{{{ }}}` / `{% %}` opening at `start`, or -1.
+ * @property {(source: string, wanted: Set<string>) => object[]} scanTags The quote-aware
+ *   declaration scanner `parseDeclarations` uses (`lib/compiler/parser/tokenizer.js`).
+ * @property {(source: string, start: number, end: number) => object} parseAttributeRegion
+ *   Reads the attributes between two offsets, as `scanTags` does.
+ * @property {ReadonlySet<string>} declarationTags Lower-case declaration tag names.
+ * @property {ReadonlySet<string>} voidTags Lower-case HTML void element names.
+ */
+
+/**
+ * Loads the {@link MarkupParser} of the avenx-core package in `dir`.
+ * @param {string} dir
+ * @returns {Promise<MarkupParser | null>} Null when this version does not have the internals.
+ */
+export async function loadMarkupParser(dir) {
+  const load = (path) => import(pathToFileURL(join(dir, ...path.split('/'))).href);
+  try {
+    const [lexer, scanner] = await Promise.all([load(PARSER_MODULES.markupLexer), load(PARSER_MODULES.tagScanner)]);
+    // Constants only; a version without them still has a usable parser.
+    const [htmlTree, declarations] = await Promise.all(
+      [PARSER_MODULES.htmlTree, PARSER_MODULES.declarations].map((path) => load(path).catch(() => ({}))),
+    );
+    const parser = {
+      tokenizeMarkup: lexer.tokenizeMarkup,
+      interpolationEnd: lexer.interpolationEnd,
+      scanTags: scanner.scanTags,
+      parseAttributeRegion: scanner.parseAttributeRegion,
+      declarationTags: new Set(declarations.DECLARATION_TAGS ?? RC1_DECLARATION_TAGS),
+      voidTags: new Set(htmlTree.DEFAULT_VOID_TAGS ?? []),
+    };
+    const complete = ['tokenizeMarkup', 'interpolationEnd', 'scanTags', 'parseAttributeRegion'].every(
+      (name) => typeof parser[name] === 'function',
+    );
+    return complete ? Object.freeze(parser) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A loaded avenx-core. Use the methods and API properties of this object;
  * never import avenx-core anywhere else.
  */
@@ -179,8 +242,9 @@ export class AvenxCore {
   /**
    * @param {AvenxCoreLocation & { source: 'workspace' | 'bundled' }} location
    * @param {Record<string, object | null>} modules The loaded entry points, `null` when absent.
+   * @param {MarkupParser | null} [markupParser]
    */
-  constructor(location, modules) {
+  constructor(location, modules, markupParser = null) {
     /** @type {'workspace' | 'bundled'} */
     this.source = location.source;
     this.version = location.version;
@@ -219,6 +283,11 @@ export class AvenxCore {
     }
     if (typeof this._componentNameFromFile !== 'function') {
       throw new Error('avenx-core/tooling does not export componentNameFromFile.');
+    }
+    /** @type {MarkupParser | null} */
+    this.markupParser = markupParser;
+    if (!markupParser) {
+      this.missing.push('markupParser');
     }
     this._prettierPlugin = undefined;
   }
@@ -271,7 +340,7 @@ export async function loadAvenxCore(location) {
       modules[entry] = null;
     }
   }
-  return new AvenxCore(location, modules);
+  return new AvenxCore(location, modules, await loadMarkupParser(location.dir));
 }
 
 /**

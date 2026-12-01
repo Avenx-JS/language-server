@@ -129,6 +129,8 @@ describe('the bundled avenx-core', () => {
       expect([api, core[api] === null]).toEqual([api, core.missing.includes(api)]);
     }
     expect(core.findRegisteredComponents).toBeTypeOf('function');
+    expect(core.markupParser).toMatchObject({ tokenizeMarkup: expect.any(Function), scanTags: expect.any(Function) });
+    expect(core.missing).not.toContain('markupParser');
   });
 });
 
@@ -150,7 +152,9 @@ describe('loadAvenxCore', () => {
       'avenxTemplateParser',
       'ComponentParser',
       'StyleProcessor',
+      'markupParser',
     ]);
+    expect(core.markupParser).toBeNull();
   });
 
   it('loads the Prettier plugin on demand and yields null when it cannot', async () => {

@@ -38,6 +38,8 @@ import { projectsFeature } from './projects.js';
  *   Hands out the avenx-core for a project root. Use `project.core` for files of a known project.
  * @property {import('../project/model.js').ProjectModel} projects
  *   The Avenx projects of the workspace and their component registries; each project has its `core`.
+ * @property {import('../regions/index.js').RegionIndex} regions
+ *   Where the cursor is: the regions of a document (declaration, template, expression, …), cached per version.
  * @property {Record<string, unknown>} initializationOptions
  *   The client's `initializationOptions`, always an object.
  * @property {import('vscode-languageserver/node').WorkspaceFolder[]} workspaceFolders

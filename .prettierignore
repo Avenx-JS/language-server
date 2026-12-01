@@ -5,3 +5,5 @@ dist/
 package-lock.json
 # Copied verbatim from avenx-js; keep byte-identical (see src/avenx/core.js).
 packages/server/src/avenx/avenx.config.schema.json
+# Avenx component sources (markup, not JavaScript), kept as written.
+packages/server/test/regions/fixtures/

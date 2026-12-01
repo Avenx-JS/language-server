@@ -1,6 +1,6 @@
 // Mirrors avenx-js/eslint.config.mjs. The Avenx template parser and the
-// component-tag-naming rule are left out: this repository contains no
-// *.component.js / *.page.js sources.
+// component-tag-naming rule are left out: the only *.component.js / *.page.js
+// files here are test fixtures for the region model, which are ignored.
 import js from '@eslint/js';
 import jsdoc from 'eslint-plugin-jsdoc';
 
@@ -9,7 +9,14 @@ export default [
   jsdoc.configs['flat/recommended'],
 
   {
-    ignores: ['**/node_modules/', '**/dist/', '**/coverage/', '**/*.vsix'],
+    ignores: [
+      '**/node_modules/',
+      '**/dist/',
+      '**/coverage/',
+      '**/*.vsix',
+      // Avenx component sources (markup, not JavaScript).
+      'packages/server/test/regions/fixtures/',
+    ],
   },
 
   {

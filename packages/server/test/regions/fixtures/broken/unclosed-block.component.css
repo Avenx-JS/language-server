@@ -1,0 +1,8 @@
+<@global>
+  @def primary #6366f1;
+
+<@css>
+  card {
+    color: @primary;
+  }
+</ @css>
