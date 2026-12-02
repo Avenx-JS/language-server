@@ -113,7 +113,7 @@ export function createServer(connection, { features = defaultFeatures } = {}) {
         logger.info('Shutdown requested.');
         for (const feature of features) {
           try {
-            await feature.dispose?.();
+            await feature.dispose?.(state.context);
           } catch (error) {
             logger.error(`Feature "${feature.name}" failed to dispose: ${formatError(error)}`);
           }

@@ -24,6 +24,10 @@
  * - The region model (#7) reads markup with avenx-core's own lexer and
  *   declaration scanner (`tokenizeMarkup`, `scanTags`, …). No entry point
  *   exports them, so they are imported by file path, see {@link MarkupParser}.
+ * - Diagnostics (#8) run the `avenx check` pipeline on editor text: there is no
+ *   in-memory `checkSource` yet. The compiler's Atlas / Rewind reports, its
+ *   logger and the diagnostic catalogue are imported by file path, see
+ *   {@link AvenxCore#checker} and `check.js`.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -32,6 +36,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import semver from 'semver';
 import { formatError } from '../logger.js';
 import { pathKey } from '../project/paths.js';
+import { Checker, CHECK_MODULES, OPTIONAL_CHECK_MODULES } from './check.js';
 
 export const CONFIG_FILE_NAME = 'avenx.config.json';
 
@@ -290,6 +295,17 @@ export class AvenxCore {
       this.missing.push('markupParser');
     }
     this._prettierPlugin = undefined;
+    this._checker = undefined;
+  }
+
+  /**
+   * Runs `avenx check` on editor text, see `check.js`. Loaded on first use,
+   * because it pulls in the whole compiler.
+   * @returns {Promise<Checker | null>} Null when this version lacks a needed module.
+   */
+  async checker() {
+    this._checker ??= loadChecker(this.dir).catch(() => null);
+    return this._checker;
   }
 
   /**
@@ -341,6 +357,27 @@ export async function loadAvenxCore(location) {
     }
   }
   return new AvenxCore(location, modules, await loadMarkupParser(location.dir));
+}
+
+/**
+ * Loads the modules a {@link Checker} needs from the avenx-core package in `dir`.
+ * @param {string} dir
+ * @returns {Promise<Checker>}
+ */
+async function loadChecker(dir) {
+  const load = (path) => import(pathToFileURL(join(dir, ...path.split('/'))).href);
+  const compiler = await importEntry(dir, 'avenx-core');
+  const modules = { AvenxCompiler: compiler.default ?? compiler.AvenxCompiler };
+  if (typeof modules.AvenxCompiler !== 'function') {
+    throw new Error('avenx-core does not export the compiler.');
+  }
+  for (const [name, path] of Object.entries(CHECK_MODULES)) {
+    modules[name] = await load(path);
+  }
+  for (const [name, path] of Object.entries(OPTIONAL_CHECK_MODULES)) {
+    modules[name] = await load(path).catch(() => null);
+  }
+  return new Checker(modules);
 }
 
 /**

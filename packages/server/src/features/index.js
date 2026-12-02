@@ -1,3 +1,4 @@
+import { diagnosticsFeature } from './diagnostics.js';
 import { documentsFeature } from './documents.js';
 import { projectsFeature } from './projects.js';
 
@@ -40,6 +41,8 @@ import { projectsFeature } from './projects.js';
  *   The Avenx projects of the workspace and their component registries; each project has its `core`.
  * @property {import('../regions/index.js').RegionIndex} regions
  *   Where the cursor is: the regions of a document (declaration, template, expression, …), cached per version.
+ * @property {import('../diagnostics/service.js').DiagnosticsService} [diagnostics]
+ *   The `avenx check` diagnostics of the open documents; set by the diagnostics feature.
  * @property {Record<string, unknown>} initializationOptions
  *   The client's `initializationOptions`, always an object.
  * @property {import('vscode-languageserver/node').WorkspaceFolder[]} workspaceFolders
@@ -59,8 +62,8 @@ import { projectsFeature } from './projects.js';
  *   Registers the feature's handlers. Called during `initialize`, after `capabilities`.
  * @property {(context: FeatureContext) => void | Promise<void>} [initialized]
  *   Called on the client's `initialized` notification, e.g. for dynamic registration.
- * @property {() => void | Promise<void>} [dispose] Called on `shutdown`.
+ * @property {(context: FeatureContext) => void | Promise<void>} [dispose] Called on `shutdown`.
  */
 
 /** @type {ReadonlyArray<Feature>} */
-export const features = Object.freeze([documentsFeature, projectsFeature]);
+export const features = Object.freeze([documentsFeature, projectsFeature, diagnosticsFeature]);

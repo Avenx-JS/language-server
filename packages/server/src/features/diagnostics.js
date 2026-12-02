@@ -1,0 +1,73 @@
+import {
+  DiagnosticRefreshRequest,
+  DidSaveTextDocumentNotification,
+  DocumentDiagnosticReportKind,
+  DocumentDiagnosticRequest,
+} from 'vscode-languageserver/node';
+import { DiagnosticsService } from '../diagnostics/service.js';
+
+/**
+ * @param {import('vscode-languageserver/node').ClientCapabilities} clientCapabilities
+ * @returns {boolean} Whether the client pulls diagnostics (`textDocument/diagnostic`).
+ */
+export function supportsPull(clientCapabilities) {
+  return Boolean(clientCapabilities.textDocument?.diagnostic);
+}
+
+/** @type {WeakMap<import('./index.js').FeatureContext, DiagnosticsService>} */
+const services = new WeakMap();
+
+/**
+ * The warnings and errors of `avenx check`, while typing. Pushed with
+ * `textDocument/publishDiagnostics`, or pulled when the client supports it.
+ * @type {import('./index.js').Feature}
+ */
+export const diagnosticsFeature = {
+  name: 'diagnostics',
+
+  capabilities: ({ clientCapabilities }) => ({
+    textDocumentSync: { save: { includeText: false } },
+    ...(supportsPull(clientCapabilities)
+      ? { diagnosticProvider: { identifier: 'avenx', interFileDependencies: true, workspaceDiagnostics: false } }
+      : {}),
+  }),
+
+  register(context) {
+    const { connection, clientCapabilities, documents, projects, logger, onNotification, onRequest } = context;
+    const pull = supportsPull(clientCapabilities);
+    const service = new DiagnosticsService({
+      documents,
+      projects,
+      logger,
+      publish: pull ? null : (params) => connection.sendDiagnostics(params),
+      refresh:
+        pull && clientCapabilities.workspace?.diagnostics?.refreshSupport
+          ? () => connection.sendRequest(DiagnosticRefreshRequest.type).catch(() => {})
+          : null,
+      relatedInformation: Boolean(
+        clientCapabilities.textDocument?.publishDiagnostics?.relatedInformation ??
+        clientCapabilities.textDocument?.diagnostic?.relatedInformation,
+      ),
+    });
+    services.set(context, service);
+    context.diagnostics = service;
+
+    documents.onDidOpen((document) => service.documentOpened(document));
+    documents.onDidChange((document) => service.documentChanged(document));
+    documents.onDidClose((document) => service.documentClosed(document));
+    onNotification(DidSaveTextDocumentNotification.type, ({ textDocument }) => service.documentSaved(textDocument.uri));
+    projects.onDidChangeProject((change) => service.projectChanged(change));
+    projects.onDidDeletePath((path) => service.pathDeleted(path));
+
+    if (pull) {
+      onRequest(DocumentDiagnosticRequest.type, async ({ textDocument }) => ({
+        kind: DocumentDiagnosticReportKind.Full,
+        items: await service.pull(textDocument.uri),
+      }));
+    }
+  },
+
+  dispose(context) {
+    services.get(context)?.dispose();
+  },
+};

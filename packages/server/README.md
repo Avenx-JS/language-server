@@ -37,6 +37,33 @@ All calls into `avenx-core` go through [`src/avenx/adapter.js`](src/avenx/adapte
 Log messages are sent as `window/logMessage`. Per-request traces are sent as `$/logTrace` and follow the client's
 trace setting (`initialize.trace` and `$/setTrace`).
 
+### Diagnostics
+
+The server reports what `avenx check` reports, for the text in the editor, including unsaved changes:
+
+- While you type, it re-checks the edited component or page and its stylesheet. Checks are debounced: by default
+  150 ms after the last edit, configurable through `avenx.diagnostics.debounceMs` (#23).
+- On open, on save and when the project changes, it runs the whole `avenx check`. Some findings only show up for the
+  whole application (Atlas, Rewind), and other files such as bridges and guards are covered there.
+- The `warnings` overrides in `avenx.config.json` apply. A warning set to `off` is not shown, one set to `error` is
+  shown as an error.
+- Every diagnostic has `source: "avenx"`, the `AVX_…` code and a link to its documentation. Remedies the message does
+  not already state go into `relatedInformation`.
+- Style compiler problems are shown in the `.component.css` / `.page.css` file.
+- Diagnostics are pushed (`textDocument/publishDiagnostics`). Clients that support it pull them instead
+  (`textDocument/diagnostic`).
+
+`avenx-core` has no in-memory check API yet (#5), so the server runs the compiler with the open documents laid over
+the file system for the duration of a check (see [`src/avenx/check.js`](src/avenx/check.js)). Nothing is written to
+disk.
+
+To compare the server with `avenx check --json` on every avenx-js test fixture, run the opt-in parity test against an
+avenx-js checkout:
+
+```sh
+AVENX_JS_DIR=../avenx-js npx vitest run parity
+```
+
 ## Adding a feature
 
 Features are registered in [`src/features/index.js`](src/features/index.js). The `initialize` capabilities are built

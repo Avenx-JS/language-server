@@ -43,6 +43,7 @@ export class ProjectModel {
     this._projects = new Map();
     this._queue = Promise.resolve();
     this._listeners = new Set();
+    this._deleteListeners = new Set();
   }
 
   /** @returns {Promise<void>} Resolves when all queued work is done. */
@@ -72,6 +73,17 @@ export class ProjectModel {
   onDidChangeProject(listener) {
     this._listeners.add(listener);
     return { dispose: () => this._listeners.delete(listener) };
+  }
+
+  /**
+   * Called with the path of every file or folder deleted inside a workspace
+   * folder (watched-file events), before the projects are updated.
+   * @param {(path: string) => void} listener
+   * @returns {{ dispose: () => void }}
+   */
+  onDidDeletePath(listener) {
+    this._deleteListeners.add(listener);
+    return { dispose: () => this._deleteListeners.delete(listener) };
   }
 
   /**
@@ -290,6 +302,13 @@ export class ProjectModel {
    * @param {string} path
    */
   _deleted(path) {
+    for (const listener of this._deleteListeners) {
+      try {
+        listener(path);
+      } catch (error) {
+        this._logger?.error(`A file deletion listener failed: ${formatError(error)}`);
+      }
+    }
     for (const project of this.all()) {
       if (isInside(path, project.root)) {
         this._removeProject(project);

@@ -47,12 +47,21 @@ describe('initialize', () => {
     expect(result).toEqual({ capabilities: { textDocumentSync: 0 }, serverInfo: { name: SERVER_NAME, version } });
   });
 
-  it('registers document sync and the project model by default', async () => {
-    expect(registeredFeatures.map((f) => f.name)).toEqual(['documents', 'projects']);
+  it('registers document sync, the project model and diagnostics by default', async () => {
+    expect(registeredFeatures.map((f) => f.name)).toEqual(['documents', 'projects', 'diagnostics']);
     const { capabilities } = await start().initialize();
     expect(capabilities).toEqual({
-      textDocumentSync: { openClose: true, change: 2 },
+      textDocumentSync: { openClose: true, change: 2, save: { includeText: false } },
       workspace: { workspaceFolders: { supported: true, changeNotifications: true } },
+    });
+  });
+
+  it('offers pull diagnostics to clients that support them', async () => {
+    const { capabilities } = await start().initialize({ capabilities: { textDocument: { diagnostic: {} } } });
+    expect(capabilities.diagnosticProvider).toEqual({
+      identifier: 'avenx',
+      interFileDependencies: true,
+      workspaceDiagnostics: false,
     });
   });
 

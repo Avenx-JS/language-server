@@ -1,0 +1,472 @@
+import { existsSync } from 'node:fs';
+import { detectFileKind } from '../documents/fileKind.js';
+import { formatError } from '../logger.js';
+import { isInside, pathKey, pathToUri, uriToPath } from '../project/paths.js';
+import { Project } from '../project/project.js';
+import { toDiagnostic } from './convert.js';
+import { Debouncer } from './debouncer.js';
+
+/** Default delay between the last edit and the check, in ms (`avenx.diagnostics.debounceMs`, #23). */
+export const DEFAULT_DEBOUNCE_MS = 150;
+
+const UNIT_KINDS = new Set(['component', 'page', 'componentCss', 'pageCss']);
+
+/**
+ * @typedef {object} Unit What one unit check compiles: a component or page and its stylesheet.
+ * @property {string} key pathKey of the `.js` file.
+ * @property {Project} project The project that compiles it.
+ * @property {string} jsPath The `.component.js` / `.page.js` file.
+ * @property {string} cssPath The companion stylesheet, whether it exists or not.
+ * @property {'component' | 'page'} kind How the compiler registers it.
+ */
+
+/**
+ * Keeps the `avenx check` diagnostics of the open documents current.
+ *
+ * Two kinds of checks feed it (see `avenx/check.js`):
+ * - a unit check per open component / page, after every edit of the
+ *   `.js` file or its stylesheet, debounced per unit;
+ * - a project check (`avenx check` itself) on open, save and project changes,
+ *   debounced per project, for what only the whole application shows
+ *   (Atlas, Rewind) and for files that are not units (bridges, guards, …).
+ *
+ * The diagnostics of a document are its unit check's plus the project-only
+ * ones of the last project check. They are pushed (`publish`) or, when the
+ * client pulls, returned by {@link DiagnosticsService#pull}.
+ */
+export class DiagnosticsService {
+  /**
+   * @param {object} options
+   * @param {import('../documents/store.js').DocumentStore} options.documents
+   * @param {import('../project/model.js').ProjectModel} options.projects
+   * @param {import('../logger.js').Logger} [options.logger]
+   * @param {number} [options.debounceMs]
+   * @param {((params: import('vscode-languageserver/node').PublishDiagnosticsParams) => void) | null} [options.publish]
+   *   Push mode; null when the client pulls.
+   * @param {(() => void) | null} [options.refresh] Pull mode: asks the client to pull again.
+   * @param {boolean} [options.relatedInformation] Whether the client shows `relatedInformation`.
+   */
+  constructor({
+    documents,
+    projects,
+    logger,
+    debounceMs = DEFAULT_DEBOUNCE_MS,
+    publish = null,
+    refresh = null,
+    relatedInformation = false,
+  }) {
+    this._documents = documents;
+    this._projects = projects;
+    this._logger = logger;
+    this._publish = publish;
+    this._refresh = refresh;
+    this._relatedInformation = relatedInformation;
+    this.debounceMs = debounceMs;
+    const onError = (error) => this._logger?.error(`Checking failed: ${formatError(error)}`);
+    this._unitTimers = new Debouncer(() => this.debounceMs, onError);
+    this._projectTimers = new Debouncer(() => this.debounceMs, onError);
+    /** @type {Map<string, { unit: Unit, records: import('../avenx/check.js').CheckRecord[], stamp: string }>} */
+    this._unitResults = new Map();
+    /** @type {Map<string, { project: Project, records: import('../avenx/check.js').CheckRecord[] }>} */
+    this._projectResults = new Map();
+    /** @type {Map<string, string>} URI → pathKey of the documents with diagnostics on the client. */
+    this._published = new Map();
+    /** @type {WeakMap<object, import('../avenx/check.js').Checker | null>} core → checker */
+    this._checkers = new WeakMap();
+    /** Number of checks run, for tests and logs. */
+    this.stats = { unitChecks: 0, projectChecks: 0 };
+  }
+
+  /** @returns {number} */
+  get debounceMs() {
+    return this._debounceMs;
+  }
+
+  /** @param {number} value Negative or non-numeric values fall back to the default. */
+  set debounceMs(value) {
+    this._debounceMs = Number.isFinite(value) && value >= 0 ? value : DEFAULT_DEBOUNCE_MS;
+  }
+
+  // ---- events ----
+
+  /** @param {import('../documents/document.js').AvenxDocument} document */
+  documentOpened(document) {
+    this._scheduleUnitOf(document.uri);
+    this._scheduleProjectOf(document.uri);
+  }
+
+  /** @param {import('../documents/document.js').AvenxDocument} document */
+  documentChanged(document) {
+    this._scheduleUnitOf(document.uri);
+  }
+
+  /** @param {string} uri */
+  documentSaved(uri) {
+    this._scheduleUnitOf(uri);
+    this._scheduleProjectOf(uri);
+  }
+
+  /** @param {import('../documents/document.js').AvenxDocument} document */
+  documentClosed(document) {
+    this._clear(document.uri);
+    const open = this._openByPath();
+    const unit = this._unitFor(document.uri);
+    if (unit && !open.has(unit.key) && !open.has(pathKey(unit.cssPath))) {
+      this._unitTimers.cancel(unit.key);
+      this._unitResults.delete(unit.key);
+    }
+    const project = this._projects.projectFor(document.uri);
+    if (project && !this._openDocumentsOf(project).length) {
+      const key = pathKey(project.root);
+      this._projectTimers.cancel(key);
+      this._projectResults.delete(key);
+    }
+  }
+
+  /** @param {import('../project/model.js').ProjectChange} change */
+  projectChanged({ project, reason, openDocuments }) {
+    const key = pathKey(project.root);
+    if (reason === 'removed') {
+      this._projectTimers.cancel(key);
+      this._projectResults.delete(key);
+      for (const [unitKey, { unit }] of this._unitResults) {
+        if (unit.project === project) {
+          this._unitTimers.cancel(unitKey);
+          this._unitResults.delete(unitKey);
+        }
+      }
+      for (const [uri, path] of [...this._published]) {
+        if (isInside(project.root, path)) {
+          this._clear(uri);
+          // A project above may own the file now.
+          this._scheduleUnitOf(uri);
+          this._scheduleProjectOf(uri);
+        }
+      }
+      return;
+    }
+    // Config (severities, srcDir) or the set of components changed: all of it again.
+    for (const document of openDocuments) {
+      this._scheduleUnitOf(document.uri);
+    }
+    if (openDocuments.length > 0) {
+      this._projectTimers.schedule(key, () => this._checkProject(project));
+    }
+  }
+
+  /** @param {string} path A deleted file or folder. */
+  pathDeleted(path) {
+    for (const [uri, published] of [...this._published]) {
+      if (isInside(path, published)) {
+        this._clear(uri);
+      }
+    }
+    for (const [key, { unit }] of [...this._unitResults]) {
+      if (isInside(path, unit.jsPath)) {
+        this._unitTimers.cancel(key);
+        this._unitResults.delete(key);
+      }
+    }
+  }
+
+  /**
+   * The diagnostics of a document for `textDocument/diagnostic`. Waits for a
+   * check already scheduled instead of starting another one.
+   * @param {string} uri
+   * @returns {Promise<import('vscode-languageserver/node').Diagnostic[]>}
+   */
+  async pull(uri) {
+    const document = this._documents.get(uri);
+    const project = this._projects.projectFor(uri);
+    if (!document || !project || document.kind === 'config') {
+      return [];
+    }
+    const unit = this._unitFor(uri);
+    if (unit) {
+      const pending = this._unitTimers.pending(unit.key);
+      if (pending) {
+        await pending;
+      } else if (this._unitResults.get(unit.key)?.stamp !== this._stamp(unit)) {
+        await this._unitTimers.run(unit.key, () => this._checkUnit(unit));
+      }
+    }
+    const projectKey = pathKey(project.root);
+    if (!this._projectResults.has(projectKey)) {
+      const pending = this._projectTimers.pending(projectKey) ?? this._scheduleProjectOf(uri);
+      // Without refresh the client would never see the result: wait for it.
+      if (!this._refresh) {
+        await pending;
+      }
+    }
+    const current = this._documents.get(uri);
+    return current ? this._diagnosticsFor(current) : [];
+  }
+
+  /** Stops all pending checks. */
+  dispose() {
+    this._disposed = true;
+    this._unitTimers.dispose();
+    this._projectTimers.dispose();
+  }
+
+  // ---- checks ----
+
+  /**
+   * @param {string} uri
+   * @returns {Promise<void> | undefined}
+   */
+  _scheduleUnitOf(uri) {
+    const unit = this._unitFor(uri);
+    return unit && this._unitTimers.schedule(unit.key, () => this._checkUnit(unit));
+  }
+
+  /**
+   * @param {string} uri
+   * @returns {Promise<void> | undefined}
+   */
+  _scheduleProjectOf(uri) {
+    const project = this._projects.projectFor(uri);
+    return project && this._projectTimers.schedule(pathKey(project.root), () => this._checkProject(project));
+  }
+
+  /**
+   * @param {Unit} unit
+   */
+  async _checkUnit(unit) {
+    const checker = await this._checkerFor(unit.project);
+    if (!checker || this._disposed || !this._isCurrentProject(unit.project, unit.jsPath)) {
+      return;
+    }
+    const open = this._openByPath();
+    if (!open.has(unit.key) && !open.has(pathKey(unit.cssPath))) {
+      return; // closed while waiting
+    }
+    let records = [];
+    if (open.has(unit.key) || existsSync(unit.jsPath)) {
+      const started = performance.now();
+      records = checker.checkUnit({
+        root: unit.project.root,
+        config: unit.project.config,
+        overlay: this._overlay(open),
+        filePath: unit.jsPath,
+        kind: unit.kind,
+      });
+      this.stats.unitChecks++;
+      this._logger?.debug(`Checked ${unit.jsPath} in ${Math.round(performance.now() - started)} ms.`);
+    }
+    const files = new Set([unit.key, pathKey(unit.cssPath)]);
+    // A record without a file is about this unit: its stylesheet for style
+    // compiler problems (when there is one), else the .js file.
+    const hasCss = open.has(pathKey(unit.cssPath)) || existsSync(unit.cssPath);
+    records = records.map((record) => {
+      if (record.file) {
+        return record;
+      }
+      return { ...record, file: hasCss && checker.isStylesheetCode(record.code) ? unit.cssPath : unit.jsPath };
+    });
+    this._unitResults.set(unit.key, {
+      unit,
+      records: records.filter((record) => files.has(pathKey(record.file))),
+      stamp: this._stamp(unit, open),
+    });
+    if (this._publish) {
+      for (const key of files) {
+        const document = open.get(key);
+        if (document) {
+          this._publishDocument(document);
+        }
+      }
+    }
+  }
+
+  /**
+   * @param {Project} project
+   */
+  async _checkProject(project) {
+    const checker = await this._checkerFor(project);
+    if (!checker || this._disposed || !this._projects.all().includes(project)) {
+      return;
+    }
+    const open = this._openByPath();
+    const started = performance.now();
+    const records = checker.checkProject({ root: project.root, config: project.config, overlay: this._overlay(open) });
+    this.stats.projectChecks++;
+    this._logger?.debug(`Checked project ${project.root} in ${Math.round(performance.now() - started)} ms.`);
+
+    const kept = records.filter((record) => {
+      if (!record.file) {
+        this._logger?.debug(`Not shown, no file: [${record.code}] ${record.message.split('\n')[0]}`);
+        return false;
+      }
+      // Unit checks report these, from the current text.
+      return record.origin === 'project' || !isUnitFile(project, record.file);
+    });
+    this._projectResults.set(pathKey(project.root), { project, records: kept });
+
+    if (this._publish) {
+      for (const document of this._openDocumentsOf(project, open)) {
+        this._publishDocument(document);
+      }
+    } else {
+      this._refresh?.();
+    }
+  }
+
+  /**
+   * @param {Project} project
+   * @returns {Promise<import('../avenx/check.js').Checker | null>}
+   */
+  async _checkerFor(project) {
+    if (!this._checkers.has(project.core)) {
+      const checker = await project.core.checker();
+      if (!checker && !this._checkers.has(project.core)) {
+        this._logger?.warn(`${project.core.describe()} cannot run checks; no diagnostics for ${project.root}.`);
+      }
+      this._checkers.set(project.core, checker);
+    }
+    return this._checkers.get(project.core);
+  }
+
+  // ---- results ----
+
+  /**
+   * @param {import('../documents/document.js').AvenxDocument} document
+   * @returns {import('vscode-languageserver/node').Diagnostic[]}
+   */
+  _diagnosticsFor(document) {
+    const project = this._projects.projectFor(document.uri);
+    const records = this.recordsFor(document.uri);
+    const options = {
+      catalogue: this._checkers.get(project?.core) ?? null,
+      relatedInformation: this._relatedInformation,
+    };
+    return records.map((record) => toDiagnostic(record, document, options));
+  }
+
+  /**
+   * The check records last computed for a file: its unit check's plus the
+   * project-only ones of the last project check.
+   * @param {string} uri
+   * @returns {import('../avenx/check.js').CheckRecord[]}
+   */
+  recordsFor(uri) {
+    const path = uriToPath(uri);
+    const project = this._projects.projectFor(uri);
+    if (path === null || !project || detectFileKind(uri) === 'config') {
+      return [];
+    }
+    const key = pathKey(path);
+    const unit = this._unitFor(uri);
+    return [
+      ...((unit && this._unitResults.get(unit.key)?.records) ?? []),
+      ...(this._projectResults.get(pathKey(project.root))?.records ?? []),
+    ].filter((record) => pathKey(record.file) === key);
+  }
+
+  /**
+   * @param {import('../documents/document.js').AvenxDocument} document
+   */
+  _publishDocument(document) {
+    const path = uriToPath(document.uri);
+    if (document.kind === 'config' || path === null) {
+      return; // the projects feature owns avenx.config.json
+    }
+    const diagnostics = this._diagnosticsFor(document);
+    if (diagnostics.length > 0) {
+      this._published.set(document.uri, path);
+    } else {
+      this._published.delete(document.uri);
+    }
+    this._publish({
+      uri: document.uri,
+      ...(document.version !== null ? { version: document.version } : {}),
+      diagnostics,
+    });
+  }
+
+  /**
+   * Removes the diagnostics of a URI from the client (push mode).
+   * @param {string} uri
+   */
+  _clear(uri) {
+    this._published.delete(uri);
+    if (this._publish && detectFileKind(uri) !== 'config') {
+      this._publish({ uri, diagnostics: [] });
+    }
+  }
+
+  // ---- helpers ----
+
+  /**
+   * The unit a component, page or stylesheet belongs to, if the compiler compiles it.
+   * @param {string} uri
+   * @returns {Unit | null}
+   */
+  _unitFor(uri) {
+    const project = this._projects.projectFor(uri);
+    const path = uriToPath(uri);
+    if (!project || path === null) {
+      return null;
+    }
+    const jsPath = Project.jsPathForCss(path) ?? path;
+    const entry = UNIT_KINDS.has(detectFileKind(uri)) ? project.classify(jsPath) : null;
+    return entry && { key: pathKey(jsPath), project, jsPath, cssPath: entry.cssPath, kind: entry.kind };
+  }
+
+  /**
+   * Which text a unit result was computed from.
+   * @param {Unit} unit
+   * @param {Map<string, import('../documents/document.js').AvenxDocument>} [open]
+   * @returns {string}
+   */
+  _stamp(unit, open = this._openByPath()) {
+    return [unit.key, pathKey(unit.cssPath)].map((key) => open.get(key)?.version ?? 'disk').join('|');
+  }
+
+  /** @returns {Map<string, import('../documents/document.js').AvenxDocument>} pathKey → open document. */
+  _openByPath() {
+    const open = new Map();
+    for (const document of this._documents.all()) {
+      const path = uriToPath(document.uri);
+      if (path !== null) {
+        open.set(pathKey(path), document);
+      }
+    }
+    return open;
+  }
+
+  /**
+   * @param {Map<string, import('../documents/document.js').AvenxDocument>} open
+   * @returns {Map<string, string>} What the compiler reads instead of the disk.
+   */
+  _overlay(open) {
+    return new Map([...open].map(([key, document]) => [key, document.text]));
+  }
+
+  /**
+   * @param {Project} project
+   * @param {Map<string, import('../documents/document.js').AvenxDocument>} [open]
+   * @returns {import('../documents/document.js').AvenxDocument[]}
+   */
+  _openDocumentsOf(project, open = this._openByPath()) {
+    return [...open.values()].filter((document) => this._projects.projectFor(document.uri) === project);
+  }
+
+  /**
+   * @param {Project} project
+   * @param {string} path
+   * @returns {boolean} Whether `path` still belongs to `project`.
+   */
+  _isCurrentProject(project, path) {
+    return this._projects.projectFor(pathToUri(path)) === project;
+  }
+}
+
+/**
+ * @param {Project} project
+ * @param {string} path
+ * @returns {boolean} Whether a unit check covers `path`.
+ */
+function isUnitFile(project, path) {
+  return Boolean(project.classify(Project.jsPathForCss(path) ?? path));
+}
