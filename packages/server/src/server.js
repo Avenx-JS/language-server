@@ -6,6 +6,7 @@ import { negotiatePositionEncoding } from './documents/positions.js';
 import { DocumentStore } from './documents/store.js';
 import { ProjectModel } from './project/model.js';
 import { RegionIndex } from './regions/index.js';
+import { SettingsStore } from './settings.js';
 import { features as defaultFeatures } from './features/index.js';
 import { guardNotification, guardRequest } from './guard.js';
 import { createLogger, formatError, LOG_LEVELS } from './logger.js';
@@ -52,6 +53,7 @@ export function createServer(connection, { features = defaultFeatures } = {}) {
             connection.sendNotification(ShowMessageNotification.type, { type: MessageType.Warning, message }),
         });
         const projects = new ProjectModel({ documents, logger, cores });
+        const workspaceFolders = resolveWorkspaceFolders(params);
         const context = {
           connection,
           logger,
@@ -62,7 +64,8 @@ export function createServer(connection, { features = defaultFeatures } = {}) {
           projects,
           regions: new RegionIndex({ cores, projects, logger }),
           initializationOptions,
-          workspaceFolders: resolveWorkspaceFolders(params),
+          workspaceFolders,
+          settings: new SettingsStore({ connection, clientCapabilities, workspaceFolders, logger }),
           onRequest: (type, handler) => connection.onRequest(type, guardRequest(type, handler, { logger, isShutdown })),
           onNotification: (type, handler) =>
             connection.onNotification(type, guardNotification(type, handler, { logger })),

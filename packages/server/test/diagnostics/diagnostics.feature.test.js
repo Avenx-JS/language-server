@@ -2,7 +2,9 @@
 // bundled avenx-core.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  ConfigurationRequest,
   DiagnosticSeverity,
+  DidChangeConfigurationNotification,
   DidChangeTextDocumentNotification,
   DidChangeWatchedFilesNotification,
   DidCloseTextDocumentNotification,
@@ -15,6 +17,7 @@ import {
 import { diagnosticsFeature } from '../../src/features/diagnostics.js';
 import { documentsFeature } from '../../src/features/documents.js';
 import { projectsFeature } from '../../src/features/projects.js';
+import { settingsFeature } from '../../src/features/settings.js';
 import { createFixture } from '../helpers/fixture.js';
 import { startInProcess, waitFor } from '../helpers/lsp.js';
 
@@ -29,6 +32,8 @@ let fixture;
 let session;
 let context;
 let published;
+/** What the client answers for the `avenx` settings section. */
+let avenxSettings;
 
 beforeEach(() => {
   fixture = createFixture({
@@ -39,6 +44,7 @@ beforeEach(() => {
   });
   context = {};
   published = new Map();
+  avenxSettings = {};
 });
 afterEach(() => {
   session?.dispose();
@@ -50,10 +56,12 @@ async function start(capabilities = {}) {
     features: [
       documentsFeature,
       projectsFeature,
+      settingsFeature,
       diagnosticsFeature,
       { name: 'probe', register: (c) => Object.assign(context, { c }) },
     ],
   });
+  session.client.onRequest(ConfigurationRequest.type, ({ items }) => items.map(() => avenxSettings));
   session.client.onNotification(PublishDiagnosticsNotification.type, (params) => {
     published.set(params.uri, [...(published.get(params.uri) ?? []), params]);
   });
@@ -219,5 +227,99 @@ describe('pull diagnostics', () => {
       textDocument: { uri: 'untitled:Untitled-1' },
     });
     expect(report.items).toEqual([]);
+  });
+});
+
+describe('static checks of avenx-core/tooling', () => {
+  const PAGE = '<state a="1" />\n<div>\n  <img src="x.png">\n  <userCard></userCard>\n  <p>{{ a }}</p>\n</div>\n';
+  const SETTINGS_CAPABILITIES = { workspace: { configuration: true } };
+
+  beforeEach(() => {
+    fixture.write('src/components/user-card.component.js', '<p>card</p>\n');
+  });
+
+  /**
+   * The bundled avenx-core (1.0.0-rc.1) has no findAccessibilityIssues: give
+   * the project's core one in avenx-core's shape, and let its compiler report
+   * the same <img> the way main does (template-relative line, code frame).
+   * @param {object} c The feature context.
+   */
+  async function withAccessibilityCheck(c) {
+    const { core } = c.projects.all()[0];
+    core.accessibilityIssues = (text) => {
+      const lines = text.split('\n');
+      const line = lines.findIndex((l) => l.includes('<img')) + 1;
+      if (line === 0) {
+        return [];
+      }
+      const column = lines[line - 1].indexOf('<img') + 1;
+      return [
+        { code: 'AVX_W65', message: '<img> is missing an alt attribute.', remedy: 'Add alt.', line, column, length: 4 },
+      ];
+    };
+    const checker = await core.checker();
+    const checkUnit = checker.checkUnit.bind(checker);
+    checker.checkUnit = (options) => [
+      ...checkUnit(options),
+      {
+        origin: 'unit',
+        file: options.filePath,
+        code: 'AVX_W65',
+        severity: 'warning',
+        message: '<img> element is missing an alt attribute (in component <Home>).',
+        line: 2,
+        column: 3,
+        frame: ' 1 | <div>\n 2 |   <img src="x.png">\n   |   ^^^\n 3 |   <userCard></userCard>',
+      },
+    ];
+  }
+
+  it('reports an <img> without alt on its exact range, once', async () => {
+    const c = await start(SETTINGS_CAPABILITIES);
+    await withAccessibilityCheck(c);
+    await open(HOME, PAGE);
+    await waitFor(() => codes(HOME)?.includes('AVX_W65'), TIMEOUT);
+
+    const found = latest(HOME).diagnostics.filter((d) => d.code === 'AVX_W65');
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      severity: DiagnosticSeverity.Warning,
+      source: 'avenx',
+      range: { start: { line: 2, character: 2 }, end: { line: 2, character: 6 } },
+    });
+  });
+
+  it('reports a component tag in the wrong casing with the expected name', async () => {
+    await start(SETTINGS_CAPABILITIES);
+    await open(HOME, PAGE);
+    await waitFor(() => codes(HOME)?.includes('component-tag-naming'), TIMEOUT);
+
+    const diagnostic = latest(HOME).diagnostics.find((d) => d.code === 'component-tag-naming');
+    expect(diagnostic).toMatchObject({
+      severity: DiagnosticSeverity.Warning,
+      source: 'avenx',
+      message: 'Avenx component <userCard> must use PascalCase: <UserCard>.',
+      range: { start: { line: 3, character: 3 }, end: { line: 3, character: 11 } },
+      data: { tagName: 'userCard', expectedName: 'UserCard' },
+    });
+  });
+
+  it('removes and restores the checks when the settings change, without restart', async () => {
+    const c = await start(SETTINGS_CAPABILITIES);
+    await withAccessibilityCheck(c);
+    await open(HOME, PAGE);
+    await waitFor(() => codes(HOME)?.includes('component-tag-naming') && codes(HOME).includes('AVX_W65'), TIMEOUT);
+
+    avenxSettings = { diagnostics: { accessibility: false, componentTagNaming: false } };
+    await session.client.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
+    await waitFor(() => !codes(HOME).includes('component-tag-naming'), TIMEOUT);
+    // With the setting off, what the compiler itself reports stays.
+    expect(latest(HOME).diagnostics.filter((d) => d.code === 'AVX_W65')).toEqual([
+      expect.objectContaining({ range: expect.objectContaining({ start: { line: 2, character: 2 } }) }),
+    ]);
+
+    avenxSettings = { diagnostics: { componentTagNaming: true } };
+    await session.client.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
+    await waitFor(() => codes(HOME).includes('component-tag-naming'), TIMEOUT);
   });
 });

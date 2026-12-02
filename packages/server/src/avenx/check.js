@@ -186,6 +186,25 @@ export class Checker {
   }
 
   /**
+   * The severity of a finding after the `warnings` overrides of avenx.config.json.
+   * Errors stay errors.
+   * @param {object} config Parsed avenx.config.json.
+   * @param {string} code
+   * @param {'error' | 'warning'} severity As reported.
+   * @returns {'error' | 'warning' | null} Null when the configuration turns it off.
+   */
+  configuredSeverity(config, code, severity) {
+    if (severity === 'error') {
+      return 'error';
+    }
+    const override = this._override(config?.warnings, code);
+    if (override === 'off' || override === 'ignore') {
+      return null;
+    }
+    return override === 'error' ? 'error' : 'warning';
+  }
+
+  /**
    * The documentation page of a code.
    * @param {string} code
    * @returns {string}
@@ -293,15 +312,9 @@ export class Checker {
    */
   _normalize(record, base, config) {
     const code = typeof record.code === 'string' && record.code ? record.code : 'AVX_UNK';
-    let severity = record.severity === 'error' ? 'error' : 'warning';
-    if (severity === 'warning') {
-      const override = this._override(config?.warnings, code);
-      if (override === 'off' || override === 'ignore') {
-        return null;
-      }
-      if (override === 'error') {
-        severity = 'error';
-      }
+    const severity = this.configuredSeverity(config, code, record.severity === 'error' ? 'error' : 'warning');
+    if (severity === null) {
+      return null;
     }
     const split = splitCodeFrame(stripAnsi(String(record.message ?? '')));
     const result = {

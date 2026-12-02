@@ -53,6 +53,19 @@ The server reports what `avenx check` reports, for the text in the editor, inclu
 - Diagnostics are pushed (`textDocument/publishDiagnostics`). Clients that support it pull them instead
   (`textDocument/diagnostic`).
 
+The static checks of `avenx-core/tooling`, which the ESLint rules `template-accessibility` and `component-tag-naming`
+use, run along with the check of a component or page, so they work without configuring ESLint:
+
+| Setting                                | Default | Check                                                                                                       |
+| -------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------- |
+| `avenx.diagnostics.accessibility`      | `true`  | Accessibility (`AVX_W65`…`AVX_W75`), on the exact element                                                   |
+| `avenx.diagnostics.componentTagNaming` | `true`  | Component tags in the wrong casing (`<userCard>` for `user-card.component.js`), code `component-tag-naming` |
+
+The settings are read with `workspace/configuration` per workspace folder and apply on `workspace/didChangeConfiguration`,
+without a restart. The compiler reports the same accessibility findings itself (avenx-core after 1.0.0-rc.1); a finding
+both report is shown once. The accessibility checks need an avenx-core that has `findAccessibilityIssues` (not
+1.0.0-rc.1). The `warnings` overrides of `avenx.config.json` apply to them as well.
+
 `avenx-core` has no in-memory check API yet (#5), so the server runs the compiler with the open documents laid over
 the file system for the duration of a check (see [`src/avenx/check.js`](src/avenx/check.js)). Nothing is written to
 disk.

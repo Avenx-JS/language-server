@@ -1,10 +1,12 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { detectFileKind } from '../documents/fileKind.js';
 import { formatError } from '../logger.js';
 import { isInside, pathKey, pathToUri, uriToPath } from '../project/paths.js';
 import { Project } from '../project/project.js';
+import { DEFAULT_SETTINGS } from '../settings.js';
 import { toDiagnostic } from './convert.js';
 import { Debouncer } from './debouncer.js';
+import { lintFile } from './lint.js';
 
 /** Default delay between the last edit and the check, in ms (`avenx.diagnostics.debounceMs`, #23). */
 export const DEFAULT_DEBOUNCE_MS = 150;
@@ -45,6 +47,8 @@ export class DiagnosticsService {
    *   Push mode; null when the client pulls.
    * @param {(() => void) | null} [options.refresh] Pull mode: asks the client to pull again.
    * @param {boolean} [options.relatedInformation] Whether the client shows `relatedInformation`.
+   * @param {import('../settings.js').SettingsStore | null} [options.settings] Which static checks run;
+   *   all of them without.
    */
   constructor({
     documents,
@@ -54,6 +58,7 @@ export class DiagnosticsService {
     publish = null,
     refresh = null,
     relatedInformation = false,
+    settings = null,
   }) {
     this._documents = documents;
     this._projects = projects;
@@ -61,6 +66,8 @@ export class DiagnosticsService {
     this._publish = publish;
     this._refresh = refresh;
     this._relatedInformation = relatedInformation;
+    this._settings = settings;
+    settings?.onDidChange(() => this.settingsChanged());
     this.debounceMs = debounceMs;
     const onError = (error) => this._logger?.error(`Checking failed: ${formatError(error)}`);
     this._unitTimers = new Debouncer(() => this.debounceMs, onError);
@@ -154,6 +161,19 @@ export class DiagnosticsService {
     }
   }
 
+  /**
+   * The editor settings changed: check every open unit again, so a check
+   * turned off disappears and one turned on appears.
+   * @returns {Promise<void>}
+   */
+  async settingsChanged() {
+    const checks = this._documents.all().map((document) => this._scheduleUnitOf(document.uri));
+    await Promise.all(checks);
+    if (!this._publish) {
+      this._refresh?.();
+    }
+  }
+
   /** @param {string} path A deleted file or folder. */
   pathDeleted(path) {
     for (const [uri, published] of [...this._published]) {
@@ -234,6 +254,9 @@ export class DiagnosticsService {
    */
   async _checkUnit(unit) {
     const checker = await this._checkerFor(unit.project);
+    const settings = this._settings
+      ? (await this._settings.get(pathToUri(unit.jsPath))).diagnostics
+      : DEFAULT_SETTINGS.diagnostics;
     if (!checker || this._disposed || !this._isCurrentProject(unit.project, unit.jsPath)) {
       return;
     }
@@ -251,6 +274,19 @@ export class DiagnosticsService {
         filePath: unit.jsPath,
         kind: unit.kind,
       });
+      const text = open.get(unit.key)?.text ?? readText(unit.jsPath);
+      if (text !== null) {
+        records.push(
+          ...lintFile({
+            core: unit.project.core,
+            checker,
+            project: unit.project,
+            filePath: unit.jsPath,
+            text,
+            settings,
+          }),
+        );
+      }
       this.stats.unitChecks++;
       this._logger?.debug(`Checked ${unit.jsPath} in ${Math.round(performance.now() - started)} ms.`);
     }
@@ -335,12 +371,22 @@ export class DiagnosticsService {
    */
   _diagnosticsFor(document) {
     const project = this._projects.projectFor(document.uri);
-    const records = this.recordsFor(document.uri);
     const options = {
       catalogue: this._checkers.get(project?.core) ?? null,
       relatedInformation: this._relatedInformation,
     };
-    return records.map((record) => toDiagnostic(record, document, options));
+    const converted = this.recordsFor(document.uri).map((record) => ({
+      lint: record.origin === 'lint',
+      diagnostic: toDiagnostic(record, document, options),
+    }));
+    // The compiler runs the same accessibility rules; a finding the static
+    // check reports too (same code, same line) is shown once, with the
+    // static check's exact range.
+    const where = ({ code, range }) => `${code}|${range.start.line}`;
+    const linted = new Set(converted.filter((entry) => entry.lint).map((entry) => where(entry.diagnostic)));
+    return converted
+      .filter((entry) => entry.lint || !linted.has(where(entry.diagnostic)))
+      .map((entry) => entry.diagnostic);
   }
 
   /**
@@ -469,4 +515,16 @@ export class DiagnosticsService {
  */
 function isUnitFile(project, path) {
   return Boolean(project.classify(Project.jsPathForCss(path) ?? path));
+}
+
+/**
+ * @param {string} path
+ * @returns {string | null} The file's text, null when it cannot be read.
+ */
+function readText(path) {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
 }

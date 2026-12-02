@@ -12,7 +12,8 @@ export const SOURCE = 'avenx';
 
 /**
  * Converts a check record into an LSP diagnostic for `document`.
- * @param {import('../avenx/check.js').CheckRecord} record
+ * @param {import('../avenx/check.js').CheckRecord & { docsUrl?: string, remedies?: string[], data?: unknown }} record
+ *   `docsUrl` and `remedies` replace the catalogue's; `data` is passed on (for code actions).
  * @param {import('../documents/document.js').AvenxDocument} document The text the record describes.
  * @param {ConvertOptions} [options]
  * @returns {import('vscode-languageserver/node').Diagnostic}
@@ -29,13 +30,16 @@ export function toDiagnostic(record, document, { catalogue = null, relatedInform
     range,
     severity: record.severity === 'error' ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning,
     code: record.code,
-    codeDescription: { href: catalogue?.docsUrl(record.code) ?? ERRORS_DOCS_URL },
+    codeDescription: { href: record.docsUrl ?? catalogue?.docsUrl(record.code) ?? ERRORS_DOCS_URL },
     source: SOURCE,
     message,
+    ...(record.data !== undefined ? { data: record.data } : {}),
   };
 
   // Remedies the message does not already spell out.
-  const remedies = (catalogue?.remedies(record.code) ?? []).filter((remedy) => !message.includes(remedy));
+  const remedies = (record.remedies ?? catalogue?.remedies(record.code) ?? []).filter(
+    (remedy) => !message.includes(remedy),
+  );
   if (remedies.length > 0) {
     if (relatedInformation) {
       diagnostic.relatedInformation = remedies.map((remedy) => ({

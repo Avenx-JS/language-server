@@ -1,6 +1,7 @@
 import { diagnosticsFeature } from './diagnostics.js';
 import { documentsFeature } from './documents.js';
 import { projectsFeature } from './projects.js';
+import { settingsFeature } from './settings.js';
 
 /**
  * The central feature registry.
@@ -45,6 +46,8 @@ import { projectsFeature } from './projects.js';
  *   The `avenx check` diagnostics of the open documents; set by the diagnostics feature.
  * @property {Record<string, unknown>} initializationOptions
  *   The client's `initializationOptions`, always an object.
+ * @property {import('../settings.js').SettingsStore} settings
+ *   The `avenx.*` editor settings per workspace folder; `onDidChange` fires when the client changes them.
  * @property {import('vscode-languageserver/node').WorkspaceFolder[]} workspaceFolders
  *   `workspaceFolders`, falling back to the deprecated `rootUri`; possibly empty.
  * @property {(type: string | { method: string }, handler: Function) => import('vscode-languageserver/node').Disposable} onRequest
@@ -66,4 +69,4 @@ import { projectsFeature } from './projects.js';
  */
 
 /** @type {ReadonlyArray<Feature>} */
-export const features = Object.freeze([documentsFeature, projectsFeature, diagnosticsFeature]);
+export const features = Object.freeze([documentsFeature, projectsFeature, settingsFeature, diagnosticsFeature]);

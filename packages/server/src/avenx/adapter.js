@@ -159,6 +159,18 @@ export function describeAvenxCore(core) {
  * @property {string} [frame] Caret-formatted code frame, if available.
  */
 
+/**
+ * One finding of avenx-core's static accessibility checks. `line` / `column`
+ * are 1-based; `length` covers the tag name.
+ * @typedef {object} AccessibilityIssue
+ * @property {string} code `AVX_W65`…`AVX_W75`.
+ * @property {string} message Includes what to do about it.
+ * @property {string} [remedy] The fix on its own.
+ * @property {number} [line] 1-based line.
+ * @property {number} [column] 1-based column.
+ * @property {number} [length] Length of the marked text.
+ */
+
 /** Where each API comes from: entry point and export name. */
 const APIS = {
   componentNameFromFile: ['tooling', 'componentNameFromFile'],
@@ -166,6 +178,7 @@ const APIS = {
   findRegisteredComponents: ['tooling', 'findRegisteredComponents'],
   findInvalidComponentTags: ['tooling', 'findInvalidComponentTags'],
   findAccessibilityIssues: ['tooling', 'findAccessibilityIssues'],
+  extractLintableTemplate: ['tooling', 'extractLintableTemplate'],
   avenxTemplateParser: ['tooling', 'avenxTemplateParser'],
   ComponentParser: ['integration', 'ComponentParser'],
   StyleProcessor: ['integration', 'StyleProcessor'],
@@ -268,6 +281,8 @@ export class AvenxCore {
     this.findInvalidComponentTags = null;
     /** @type {Function | null} */
     this.findAccessibilityIssues = null;
+    /** @type {((source: string) => string) | null} */
+    this.extractLintableTemplate = null;
     /** @type {object | null} */
     this.avenxTemplateParser = null;
     /** @type {Function | null} */
@@ -318,6 +333,65 @@ export class AvenxCore {
     // avenx-core only strips ".component.js"; strip ".page.js" first so pages
     // get the same PascalCase derivation the compiler applies to them.
     return this._componentNameFromFile(fileName.replace(/\.page\.js$/, ''));
+  }
+
+  /**
+   * The static accessibility checks the ESLint rule `template-accessibility`
+   * runs, on a whole component or page file.
+   * @param {string} source The file's text.
+   * @param {object} options
+   * @param {string} options.fileName Base name, for the component name in messages.
+   * @param {string[]} [options.customVoidTags] `voidTags` of avenx.config.json.
+   * @returns {AccessibilityIssue[] | null} Null when this avenx-core lacks the checks.
+   */
+  accessibilityIssues(source, { fileName, customVoidTags = [] }) {
+    if (typeof this.findAccessibilityIssues !== 'function' || typeof this.extractLintableTemplate !== 'function') {
+      return null;
+    }
+    try {
+      // Declarations are blanked out with their line breaks kept, so the
+      // issues' positions are positions in the file.
+      const template = this.extractLintableTemplate(source);
+      const lines = template.split(/\r\n|\r|\n/);
+      const issues = this.findAccessibilityIssues(template, {
+        componentName: this.componentNameFromFile(fileName),
+        customVoidTags: Array.isArray(customVoidTags) ? customVoidTags : [],
+      });
+      return (Array.isArray(issues) ? issues : [])
+        .filter((issue) => typeof issue?.code === 'string')
+        .map((issue) => ({
+          code: issue.code,
+          message: String(issue.message ?? issue.code),
+          remedy: typeof issue.remedy === 'string' ? issue.remedy : undefined,
+          line: issue.line,
+          column: issue.column,
+          length: elementLength(lines, issue),
+        }));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Component tags written in another casing than the registered name, as the
+   * ESLint rule `component-tag-naming` finds them.
+   * @param {string} source The file's text.
+   * @param {Iterable<string>} componentNames Registered component names.
+   * @returns {Array<{ tagName: string, expectedName: string, offset: number }> | null}
+   *   `offset` is where the tag name starts. Null when this avenx-core lacks the check.
+   */
+  invalidComponentTags(source, componentNames) {
+    if (typeof this.findInvalidComponentTags !== 'function') {
+      return null;
+    }
+    try {
+      const found = this.findInvalidComponentTags(source, new Set(componentNames));
+      return (Array.isArray(found) ? found : [])
+        .filter((tag) => typeof tag?.tagName === 'string' && Number.isInteger(tag.index))
+        .map((tag) => ({ tagName: tag.tagName, expectedName: String(tag.expectedName), offset: tag.index }));
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -488,4 +562,19 @@ export class AvenxCoreResolver {
       this._warn?.(message);
     }
   }
+}
+
+/**
+ * The length of what an accessibility issue marks. avenx-core points at the
+ * `<` of the element but gives the length of the tag name; the range then
+ * covers `<img` rather than `<im`.
+ * @param {string[]} lines The checked text, by line.
+ * @param {{ line?: number, column?: number, length?: number }} issue
+ * @returns {number | undefined}
+ */
+function elementLength(lines, { line, column, length }) {
+  if (!Number.isInteger(length) || !Number.isInteger(line) || !Number.isInteger(column)) {
+    return length;
+  }
+  return lines[line - 1]?.[column - 1] === '<' ? length + 1 : length;
 }

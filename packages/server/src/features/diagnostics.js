@@ -33,11 +33,13 @@ export const diagnosticsFeature = {
   }),
 
   register(context) {
-    const { connection, clientCapabilities, documents, projects, logger, onNotification, onRequest } = context;
+    const { connection, clientCapabilities, documents, projects, settings, logger, onNotification, onRequest } =
+      context;
     const pull = supportsPull(clientCapabilities);
     const service = new DiagnosticsService({
       documents,
       projects,
+      settings,
       logger,
       publish: pull ? null : (params) => connection.sendDiagnostics(params),
       refresh:
