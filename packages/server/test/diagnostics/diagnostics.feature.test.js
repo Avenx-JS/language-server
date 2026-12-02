@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ConfigurationRequest,
   DiagnosticSeverity,
+  DiagnosticTag,
   DidChangeConfigurationNotification,
   DidChangeTextDocumentNotification,
   DidChangeWatchedFilesNotification,
@@ -321,5 +322,83 @@ describe('static checks of avenx-core/tooling', () => {
     avenxSettings = { diagnostics: { componentTagNaming: true } };
     await session.client.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
     await waitFor(() => codes(HOME).includes('component-tag-naming'), TIMEOUT);
+  });
+});
+
+describe('cross-file checks of a component and its stylesheet', () => {
+  const TEMPLATE =
+    '<state a="1" />\n<div @css box>\n  <p @css title>{{ a }}</p>\n  <VirtualList></VirtualList>\n</div>\n';
+  const STYLES =
+    '<@global>\n  .x { color: red; }\n</@global>\n<@css>\n  box { color: red; }\n  title { color: blue; }\n</@css>\n';
+
+  beforeEach(() => {
+    fixture.write(CARD, TEMPLATE);
+    fixture.write(CARD_CSS, STYLES);
+  });
+
+  const w49 = () => latest(CARD)?.diagnostics.filter((d) => d.code === 'AVX_W49') ?? [];
+
+  it('updates the template when a block is renamed in the stylesheet', async () => {
+    await start();
+    await open(CARD, TEMPLATE);
+    await open(CARD_CSS, STYLES, 'css');
+    await waitFor(() => latest(CARD) && latest(CARD_CSS), TIMEOUT);
+    expect(latest(CARD).diagnostics).toEqual([]);
+    expect(latest(CARD_CSS).diagnostics).toEqual([]);
+
+    await change(CARD_CSS, 2, STYLES.replace('title {', 'heading {'));
+    await waitFor(() => w49().length === 1, TIMEOUT);
+    expect(w49()[0]).toMatchObject({
+      severity: DiagnosticSeverity.Warning,
+      range: { start: { line: 2, character: 10 }, end: { line: 2, character: 15 } },
+    });
+    expect(latest(CARD).version).toBe(1); // the template was not edited
+    // The renamed block is now unused.
+    await waitFor(() => latest(CARD_CSS).diagnostics.some((d) => d.code === 'AVX_W55'), TIMEOUT);
+
+    await change(CARD_CSS, 3, STYLES);
+    await waitFor(() => w49().length === 0 && latest(CARD_CSS).diagnostics.length === 0, TIMEOUT);
+  });
+
+  it('greys out a block nothing uses, and stays quiet about <@global> and built-in components', async () => {
+    const styles = STYLES.replace('</@css>', '  unused {\n    color: green;\n  }\n</@css>');
+    await start();
+    await open(CARD, TEMPLATE);
+    await open(CARD_CSS, styles, 'css');
+    await waitFor(() => latest(CARD_CSS)?.diagnostics.length, TIMEOUT);
+
+    expect(latest(CARD_CSS).diagnostics).toEqual([
+      expect.objectContaining({
+        code: 'AVX_W55',
+        severity: DiagnosticSeverity.Hint,
+        tags: [DiagnosticTag.Unnecessary],
+        range: { start: { line: 6, character: 2 }, end: { line: 8, character: 3 } },
+      }),
+    ]);
+    expect(latest(CARD).diagnostics).toEqual([]);
+  });
+
+  it('reports a component tag that resolves to nothing', async () => {
+    await start();
+    await open(CARD, TEMPLATE.replace('<VirtualList></VirtualList>', '<Missing />'));
+    await waitFor(() => codes(CARD)?.includes('AVX_W46'), TIMEOUT);
+    expect(latest(CARD).diagnostics.find((d) => d.code === 'AVX_W46').range).toEqual({
+      start: { line: 3, character: 3 },
+      end: { line: 3, character: 10 },
+    });
+  });
+
+  it('checks the open template again when the closed stylesheet changes on disk', async () => {
+    await start();
+    await open(CARD, TEMPLATE);
+    await waitFor(() => latest(CARD), TIMEOUT);
+    expect(w49()).toEqual([]);
+
+    fixture.write(CARD_CSS, STYLES.replace('box {', 'frame {'));
+    await session.client.sendNotification(DidChangeWatchedFilesNotification.type, {
+      changes: [{ uri: fixture.uri(CARD_CSS), type: FileChangeType.Changed }],
+    });
+    await waitFor(() => w49().length === 1, TIMEOUT);
+    expect(w49()[0].range.start).toEqual({ line: 1, character: 10 });
   });
 });

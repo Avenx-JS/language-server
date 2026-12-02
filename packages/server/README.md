@@ -50,6 +50,19 @@ The server reports what `avenx check` reports, for the text in the editor, inclu
 - Every diagnostic has `source: "avenx"`, the `AVX_…` code and a link to its documentation. Remedies the message does
   not already state go into `relatedInformation`.
 - Style compiler problems are shown in the `.component.css` / `.page.css` file.
+- A component or page and its stylesheet are checked together. Editing one re-checks the other, also when the other
+  changed on disk and is not open. avenx-core reports these findings per component, without an exact position; the
+  server keeps its codes and puts them where they belong:
+
+  | Code      | Finding                                                          | Shown                                                       |
+  | --------- | ---------------------------------------------------------------- | ----------------------------------------------------------- |
+  | `AVX_W49` | `@css name` / `<@css name />` names a block the stylesheet lacks | Warning at each use of the name in the template             |
+  | `AVX_W55` | A block in the stylesheet that no element uses                   | Hint over the whole block, greyed out (`Unnecessary`)       |
+  | `AVX_W46` | A component tag that is not registered, built in or HTML/SVG     | Warning at the tag; built-ins such as `<VirtualList>` never |
+
+  `<@global>` sections declare no blocks and are never reported. The server defines no codes of its own (`AVX_LS*`)
+  for these: avenx-core has a code for each.
+
 - Diagnostics are pushed (`textDocument/publishDiagnostics`). Clients that support it pull them instead
   (`textDocument/diagnostic`).
 

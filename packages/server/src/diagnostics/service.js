@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS } from '../settings.js';
 import { toDiagnostic } from './convert.js';
 import { Debouncer } from './debouncer.js';
 import { lintFile } from './lint.js';
+import { placeUnitRecords } from './place.js';
 
 /** Default delay between the last edit and the check, in ms (`avenx.diagnostics.debounceMs`, #23). */
 export const DEFAULT_DEBOUNCE_MS = 150;
@@ -174,6 +175,28 @@ export class DiagnosticsService {
     }
   }
 
+  /**
+   * A file changed on disk. When it is not open, but the other file of its
+   * unit is, that unit is checked again (a renamed block in a closed
+   * stylesheet shows in the open template), and so is the project.
+   * @param {string} path
+   */
+  fileChanged(path) {
+    const open = this._openByPath();
+    if (open.has(pathKey(path))) {
+      return; // the editor's text is what counts
+    }
+    const uri = pathToUri(path);
+    const unit = this._unitFor(uri);
+    if (unit && (open.has(unit.key) || open.has(pathKey(unit.cssPath)))) {
+      this._unitTimers.schedule(unit.key, () => this._checkUnit(unit));
+    }
+    const project = this._projects.projectFor(uri);
+    if (project && this._openDocumentsOf(project, open).length > 0) {
+      this._projectTimers.schedule(pathKey(project.root), () => this._checkProject(project));
+    }
+  }
+
   /** @param {string} path A deleted file or folder. */
   pathDeleted(path) {
     for (const [uri, published] of [...this._published]) {
@@ -299,6 +322,14 @@ export class DiagnosticsService {
         return record;
       }
       return { ...record, file: hasCss && checker.isStylesheetCode(record.code) ? unit.cssPath : unit.jsPath };
+    });
+    records = placeUnitRecords(records, {
+      codes: checker.codes,
+      builtins: checker.builtinComponents,
+      jsPath: unit.jsPath,
+      cssPath: unit.cssPath,
+      jsText: open.get(unit.key)?.text ?? readText(unit.jsPath),
+      cssText: hasCss ? (open.get(pathKey(unit.cssPath))?.text ?? readText(unit.cssPath)) : null,
     });
     this._unitResults.set(unit.key, {
       unit,

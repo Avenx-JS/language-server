@@ -39,7 +39,15 @@ export const OPTIONAL_CHECK_MODULES = {
   catalogue: 'lib/core/diagnostics/catalogue.js',
   warningOptions: 'lib/core/diagnostics/warningOptions.js',
   errors: 'lib/core/runtime/AvenxError.js',
+  builtins: 'lib/compiler/builtinComponents.js',
 };
+
+/**
+ * Built-in component tags of versions without `builtinComponents.js`
+ * (1.0.0-rc.1 ships the virtual list runtime, but its compiler reports
+ * `<VirtualList>` as unresolved, AVX_W46).
+ */
+const RC1_BUILTIN_COMPONENTS = ['VirtualList'];
 
 /**
  * Names (in `AvenxErrorCodes`) of the codes that are about a stylesheet
@@ -84,6 +92,7 @@ export class Checker {
    * @param {{ getDiagnostic: Function } | null} [modules.catalogue]
    * @param {{ warningSeverity: Function } | null} [modules.warningOptions]
    * @param {{ AvenxErrorCodes?: Record<string, string> } | null} [modules.errors]
+   * @param {{ BUILTIN_COMPONENTS?: Iterable<string> } | null} [modules.builtins]
    */
   constructor({
     AvenxCompiler,
@@ -94,6 +103,7 @@ export class Checker {
     catalogue = null,
     warningOptions = null,
     errors = null,
+    builtins = null,
   }) {
     // The real constructor creates distDir; a check must not write anything.
     this._Compiler = class extends AvenxCompiler {
@@ -107,6 +117,10 @@ export class Checker {
     this._catalogue = catalogue;
     this._warningOptions = warningOptions;
     const codes = errors?.AvenxErrorCodes ?? {};
+    /** @type {Readonly<Record<string, string>>} `AvenxErrorCodes`: code name → `AVX_…`. */
+    this.codes = Object.freeze({ ...codes });
+    /** @type {ReadonlySet<string>} Component tags the framework provides. */
+    this.builtinComponents = new Set(builtins?.BUILTIN_COMPONENTS ?? RC1_BUILTIN_COMPONENTS);
     /** @type {ReadonlySet<string>} */
     this._stylesheetCodes = new Set(STYLESHEET_CODE_NAMES.map((name) => codes[name]).filter(Boolean));
     /**

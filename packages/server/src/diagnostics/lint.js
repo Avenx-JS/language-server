@@ -1,4 +1,5 @@
 import { basename } from 'node:path';
+import { positionOf } from './place.js';
 
 /** Diagnostic code of a wrongly cased component tag; the name of the ESLint rule. */
 export const TAG_NAMING_CODE = 'component-tag-naming';
@@ -64,7 +65,7 @@ export function lintFile({ core, checker, project, filePath, text, settings }) {
         .map((entry) => entry.name),
     );
     for (const tag of core.invalidComponentTags(text, names) ?? []) {
-      const { line, column } = lineAndColumn(text, tag.offset);
+      const { line, column } = positionOf(text, tag.offset);
       records.push({
         origin: 'lint',
         rule: 'componentTagNaming',
@@ -81,16 +82,4 @@ export function lintFile({ core, checker, project, filePath, text, settings }) {
     }
   }
   return records;
-}
-
-/**
- * 1-based line and column (UTF-16 code units) of an offset.
- * @param {string} text
- * @param {number} offset
- * @returns {{ line: number, column: number }}
- */
-function lineAndColumn(text, offset) {
-  const before = text.slice(0, offset);
-  const lineStart = Math.max(before.lastIndexOf('\n'), before.lastIndexOf('\r')) + 1;
-  return { line: before.split(/\r\n|\r|\n/).length, column: offset - lineStart + 1 };
 }

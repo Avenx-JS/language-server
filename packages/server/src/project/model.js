@@ -44,6 +44,7 @@ export class ProjectModel {
     this._queue = Promise.resolve();
     this._listeners = new Set();
     this._deleteListeners = new Set();
+    this._changeListeners = new Set();
   }
 
   /** @returns {Promise<void>} Resolves when all queued work is done. */
@@ -84,6 +85,17 @@ export class ProjectModel {
   onDidDeletePath(listener) {
     this._deleteListeners.add(listener);
     return { dispose: () => this._deleteListeners.delete(listener) };
+  }
+
+  /**
+   * Called with the path of every file whose content changed on disk
+   * (watched-file events), whether it is open in the editor or not.
+   * @param {(path: string) => void} listener
+   * @returns {{ dispose: () => void }}
+   */
+  onDidChangeFile(listener) {
+    this._changeListeners.add(listener);
+    return { dispose: () => this._changeListeners.delete(listener) };
   }
 
   /**
@@ -154,6 +166,8 @@ export class ProjectModel {
           this._deleted(path);
         } else if (type === FileChangeType.Created) {
           await this._created(path);
+        } else if (type === FileChangeType.Changed) {
+          this._notify(this._changeListeners, path, 'file change');
         }
       }
     });
@@ -302,13 +316,7 @@ export class ProjectModel {
    * @param {string} path
    */
   _deleted(path) {
-    for (const listener of this._deleteListeners) {
-      try {
-        listener(path);
-      } catch (error) {
-        this._logger?.error(`A file deletion listener failed: ${formatError(error)}`);
-      }
-    }
+    this._notify(this._deleteListeners, path, 'file deletion');
     for (const project of this.all()) {
       if (isInside(path, project.root)) {
         this._removeProject(project);
@@ -445,6 +453,21 @@ export class ProjectModel {
     return [...this._projects.values()].some(
       (project) => isInside(project.distPath, configPath) && pathKey(project.configPath) !== pathKey(configPath),
     );
+  }
+
+  /**
+   * @param {Set<(path: string) => void>} listeners
+   * @param {string} path
+   * @param {string} what For the log.
+   */
+  _notify(listeners, path, what) {
+    for (const listener of listeners) {
+      try {
+        listener(path);
+      } catch (error) {
+        this._logger?.error(`A ${what} listener failed: ${formatError(error)}`);
+      }
+    }
   }
 
   /**

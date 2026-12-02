@@ -8,11 +8,14 @@ import {
 /**
  * File watchers registered with the client. Content changes of sources do not
  * matter to the project model, only files and folders appearing and
- * disappearing; a renamed folder arrives as delete + create of the folder.
+ * disappearing (a renamed folder arrives as delete + create of the folder);
+ * the content changes of components and pages are passed on to diagnostics.
  */
 export const WATCHERS = [
   { globPattern: '**/avenx.config.json' },
   { globPattern: '**/*', kind: WatchKind.Create | WatchKind.Delete },
+  // Edits outside the editor of a file whose companion is open (#10).
+  { globPattern: '**/*.{component,page}.{js,css}', kind: WatchKind.Change },
 ];
 
 /**

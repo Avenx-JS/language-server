@@ -60,6 +60,7 @@ export const diagnosticsFeature = {
     onNotification(DidSaveTextDocumentNotification.type, ({ textDocument }) => service.documentSaved(textDocument.uri));
     projects.onDidChangeProject((change) => service.projectChanged(change));
     projects.onDidDeletePath((path) => service.pathDeleted(path));
+    projects.onDidChangeFile((path) => service.fileChanged(path));
 
     if (pull) {
       onRequest(DocumentDiagnosticRequest.type, async ({ textDocument }) => ({
