@@ -463,13 +463,18 @@ export async function loadAvenxCore(location) {
 /**
  * @typedef {object} LanguageMetadata
  * @property {TagMetadata[]} tags Declaration tags, template blocks (`@…`) and `slot`.
+ * @property {TagAttribute[]} globalAttributes Events (`@click`) and directives (`data-ax-*`) of template elements.
  * @property {string[]} lifecycleHooks Action names the runtime calls.
- * @property {{ tags: 'core' | 'bundled', lifecycleHooks: 'core' | 'bundled' }} source Where each came from.
+ * @property {string[]} bareHelpers `$emit`, `$refs`, …: in expressions and actions without `this.`.
+ * @property {string[]} thisMembers `$destroy`, `$parent`, …: only as `this.$…`.
+ * @property {Record<'tags' | 'globalAttributes' | 'lifecycleHooks' | 'bareHelpers' | 'thisMembers', 'core' | 'bundled'>} source
+ *   Where each came from.
  */
 
-/** Paths inside the avenx-core package. Both are on main; 1.0.0-rc.1 has only the html-data. */
+/** Paths inside the avenx-core package. All are on main; 1.0.0-rc.1 has only the html-data. */
 const HTML_DATA = 'templates/vscode/avenx.html-data.json.template';
 const LIFECYCLE_HOOKS = 'lib/core/runtime/lifecycleHooks.js';
+const COMPONENT_HELPERS = 'lib/core/runtime/componentHelpers.js';
 
 /**
  * @param {string} dir The avenx-core package.
@@ -477,26 +482,43 @@ const LIFECYCLE_HOOKS = 'lib/core/runtime/lifecycleHooks.js';
  */
 export async function loadLanguageMetadata(dir) {
   const bundled = JSON.parse(readFileSync(new URL('./language-metadata.json', import.meta.url), 'utf8'));
-  let tags = null;
+  let html = {};
   try {
-    tags = normalizeTags(JSON.parse(readFileSync(join(dir, ...HTML_DATA.split('/')), 'utf8')).tags);
+    html = JSON.parse(readFileSync(join(dir, ...HTML_DATA.split('/')), 'utf8'));
   } catch {
     // Not shipped, or not JSON: use the bundled copy.
   }
-  let lifecycleHooks = null;
-  try {
-    const module = await import(pathToFileURL(join(dir, ...LIFECYCLE_HOOKS.split('/'))).href);
-    if (Array.isArray(module.LIFECYCLE_HOOK_KEYS) && module.LIFECYCLE_HOOK_KEYS.every((n) => typeof n === 'string')) {
-      lifecycleHooks = [...module.LIFECYCLE_HOOK_KEYS];
-    }
-  } catch {
-    // Older versions do not have the list.
+  const load = (path) => import(pathToFileURL(join(dir, ...path.split('/'))).href).catch(() => ({}));
+  const [lifecycle, helpers] = await Promise.all([load(LIFECYCLE_HOOKS), load(COMPONENT_HELPERS)]);
+
+  const found = {
+    tags: normalizeTags(html.tags),
+    globalAttributes: normalizeAttributes(html.globalAttributes),
+    lifecycleHooks: stringList(lifecycle.LIFECYCLE_HOOK_KEYS),
+    bareHelpers: stringList(helpers.BARE_DOLLAR_HELPERS),
+    thisMembers: stringList(helpers.THIS_ONLY_DOLLAR_MEMBERS),
+  };
+  const fallback = {
+    tags: normalizeTags(bundled.tags),
+    globalAttributes: normalizeAttributes(bundled.globalAttributes),
+    lifecycleHooks: bundled.lifecycleHooks,
+    bareHelpers: bundled.bareHelpers,
+    thisMembers: bundled.thisMembers,
+  };
+  const metadata = { source: {} };
+  for (const key of Object.keys(found)) {
+    metadata[key] = found[key] ?? fallback[key];
+    metadata.source[key] = found[key] ? 'core' : 'bundled';
   }
-  return Object.freeze({
-    tags: tags ?? normalizeTags(bundled.tags),
-    lifecycleHooks: lifecycleHooks ?? bundled.lifecycleHooks,
-    source: { tags: tags ? 'core' : 'bundled', lifecycleHooks: lifecycleHooks ? 'core' : 'bundled' },
-  });
+  return Object.freeze(metadata);
+}
+
+/**
+ * @param {unknown} list
+ * @returns {string[] | null}
+ */
+function stringList(list) {
+  return Array.isArray(list) && list.every((item) => typeof item === 'string') ? [...list] : null;
 }
 
 /**
@@ -510,17 +532,28 @@ function normalizeTags(tags) {
   return tags.map((tag) => ({
     name: tag.name,
     description: typeof tag.description === 'string' ? tag.description : undefined,
-    attributes: (Array.isArray(tag.attributes) ? tag.attributes : [])
-      .filter((attribute) => typeof attribute?.name === 'string')
-      .map((attribute) => ({
-        name: attribute.name,
-        description: typeof attribute.description === 'string' ? attribute.description : undefined,
-        valueSet: typeof attribute.valueSet === 'string' ? attribute.valueSet : undefined,
-        values: Array.isArray(attribute.values)
-          ? attribute.values.filter((value) => typeof value?.name === 'string')
-          : undefined,
-      })),
+    attributes: normalizeAttributes(tag.attributes) ?? [],
   }));
+}
+
+/**
+ * @param {unknown} attributes
+ * @returns {TagAttribute[] | null} Null when it is not a list.
+ */
+function normalizeAttributes(attributes) {
+  if (!Array.isArray(attributes)) {
+    return null;
+  }
+  return attributes
+    .filter((attribute) => typeof attribute?.name === 'string')
+    .map((attribute) => ({
+      name: attribute.name,
+      description: typeof attribute.description === 'string' ? attribute.description : undefined,
+      valueSet: typeof attribute.valueSet === 'string' ? attribute.valueSet : undefined,
+      values: Array.isArray(attribute.values)
+        ? attribute.values.filter((value) => typeof value?.name === 'string')
+        : undefined,
+    }));
 }
 
 /**

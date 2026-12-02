@@ -101,9 +101,17 @@ In `.component.js` and `.page.js` files:
   `<slot>`, with their closing tag. `<@elseif>` / `<@else>` and `<@empty>` have none: `</@if>` and `</@for>` close them.
 - In a declaration's open tag: its attributes; in `<action name="…">` the lifecycle actions, in `onConflict="…"` its
   values.
+- On template elements: the events (`@click`, `@input`, …) and directives (`data-ax-show`, `data-ax-bind`, …,
+  `data-ax-ref`).
+- In expressions (`{{ }}`, `@click="…"`, `data-ax-*="…"`, `<computed value="…">`, `<@if (…)>`, `<@for …>`): the
+  component's state keys (with their initial value), computed values, actions (as `reset()`), resources, the
+  variables of the enclosing `<@for>` blocks and `index`, `event` in event handlers, and the helpers (`$emit`,
+  `$refs`, …). `data-ax-bind` offers only state keys.
+- After `state.` / `this.state.`, `$refs.` / `this.$refs.` (the template's `data-ax-ref` names) and `this.`: their
+  members, in expressions and in action bodies.
 
-Tags, attributes and lifecycle actions come from the project's avenx-core (the VS Code html-data it ships and
-`LIFECYCLE_HOOK_KEYS`). What a version lacks comes from
+Tags, attributes, lifecycle actions and helpers come from the project's avenx-core (the VS Code html-data it ships,
+`LIFECYCLE_HOOK_KEYS`, `BARE_DOLLAR_HELPERS` and `THIS_ONLY_DOLLAR_MEMBERS`). What a version lacks comes from
 [`src/avenx/language-metadata.json`](src/avenx/language-metadata.json), a copy from avenx-js main.
 
 Typing the `>` of `<@if …>`, `<@for …>`, `<action …>` and the other tags with a body adds the closing tag when the

@@ -42,7 +42,7 @@ function completeAt(source, { snippets = true } = {}) {
   const text = source.replace('^', '');
   const document = new AvenxDocument({ uri: 'file:///p/src/components/card.component.js', text, version: 1 });
   const map = getRegions(document, parser);
-  return complete({ document, offset, regionAt: (o) => map.at(o), regions: map.regions, metadata, snippets });
+  return complete({ document, offset, regionAt: (o) => map.at(o), regions: map.regions, map, metadata, snippets });
 }
 
 const labels = (items) => items.map((item) => item.label);
@@ -90,7 +90,8 @@ describe('tag completion', () => {
 
   it('stays out of text, expressions, action bodies and open tags', () => {
     expect(completeAt('<p>Hello wor^</p>')).toEqual([]);
-    expect(completeAt('<p>{{ a <^ }}</p>')).toEqual([]);
+    // In an expression `<` is a comparison: symbols, no tags.
+    expect(labels(completeAt('<p>{{ a <^ }}</p>')).filter((l) => l.startsWith('@') || l === 'action')).toEqual([]);
     expect(completeAt('<action name="go">\n  <^\n</action>')).toEqual([]);
     expect(completeAt('<div <^></div>')).toEqual([]);
   });
@@ -175,7 +176,13 @@ describe('language metadata', () => {
   it('takes the tags from avenx-core and the lifecycle actions from the bundled copy for 1.0.0-rc.1', async () => {
     const core = await new AvenxCoreResolver({ preferWorkspace: false }).bundled();
     const loaded = await core.languageMetadata();
-    expect(loaded.source).toEqual({ tags: 'core', lifecycleHooks: 'bundled' });
+    expect(loaded.source).toEqual({
+      tags: 'core',
+      globalAttributes: 'core',
+      lifecycleHooks: 'bundled',
+      bareHelpers: 'bundled',
+      thisMembers: 'bundled',
+    });
     expect(loaded.tags.map((tag) => tag.name)).toEqual(expect.arrayContaining(DECLARATION_TAGS));
     expect(loaded.lifecycleHooks).toEqual(
       expect.arrayContaining(['onBeforeMount', 'onMount', 'onUpdate', 'onUnmount']),
@@ -184,7 +191,7 @@ describe('language metadata', () => {
   });
 
   it('uses the bundled copy when avenx-core has none', () => {
-    expect(metadata.source).toEqual({ tags: 'bundled', lifecycleHooks: 'bundled' });
+    expect(Object.values(metadata.source)).toEqual(Array(5).fill('bundled'));
     expect(metadata.tags.map((tag) => tag.name)).toEqual(expect.arrayContaining(BLOCKS));
   });
 });

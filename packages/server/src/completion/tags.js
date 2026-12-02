@@ -1,4 +1,5 @@
 import { CompletionItemKind, InsertTextFormat, MarkupKind } from 'vscode-languageserver/node';
+import { completeActionBody, completeExpression, completeHtmlAttributes } from './expressions.js';
 
 /** The declaration tags, in the order they are offered. */
 export const DECLARATION_TAGS = ['state', 'computed', 'action', 'resource', 'contract'];
@@ -57,6 +58,7 @@ export const AUTO_CLOSED_TAGS = new Set([
  * @property {ReadonlyArray<import('../regions/model.js').Region>} regions The document's top-level regions.
  * @property {import('../avenx/adapter.js').LanguageMetadata} metadata Tags, attributes, lifecycle actions.
  * @property {boolean} snippets Whether the client supports snippets.
+ * @property {import('../regions/model.js').RegionMap} map The document's regions, for its symbols.
  */
 
 /**
@@ -66,8 +68,17 @@ export const AUTO_CLOSED_TAGS = new Set([
  */
 export function complete(context) {
   const hit = context.regionAt(context.offset);
+  if (hit?.type === 'expression') {
+    return completeExpression(context, hit);
+  }
+  if (hit?.type === 'actionBody') {
+    return completeActionBody(context, hit);
+  }
   if (hit?.inOpenTag && hit.element?.declaration) {
     return completeInDeclaration(context, hit);
+  }
+  if (hit?.inOpenTag && hit.element && !hit.element.directive && hit.type === 'template') {
+    return completeHtmlAttributes(context, hit);
   }
   return completeTags(context);
 }

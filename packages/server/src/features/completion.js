@@ -5,17 +5,19 @@ import { closingTagFor, complete } from '../completion/tags.js';
 const SOURCE_KINDS = new Set(['component', 'page']);
 
 /**
- * Completion of Avenx tags and their attributes, and closing tags added when
- * an open tag is finished with `>` (on-type formatting).
+ * Completion of Avenx tags, their attributes and the component's own symbols
+ * in expressions, and closing tags added when an open tag is finished with
+ * `>` (on-type formatting).
  *
- * `<`, `@`, a space (next attribute) and `"` (attribute value) trigger it.
+ * `<`, `@`, a space (next attribute), `"` (attribute value), `.` (member) and
+ * `$` (helper) trigger it.
  * @type {import('./index.js').Feature}
  */
 export const completionFeature = {
   name: 'completion',
 
   capabilities: () => ({
-    completionProvider: { triggerCharacters: ['<', '@', ' ', '"'] },
+    completionProvider: { triggerCharacters: ['<', '@', ' ', '"', '.', '$'] },
     documentOnTypeFormattingProvider: { firstTriggerCharacter: '>' },
   }),
 
@@ -47,6 +49,7 @@ export const completionFeature = {
         offset: document.offsetAt(position),
         regionAt: (offset) => map.at(offset),
         regions: map.regions,
+        map,
         metadata,
         snippets,
       });

@@ -49,7 +49,7 @@ const completion = async (position, relative = CARD) =>
 describe('completion feature', () => {
   it('advertises completion and on-type formatting', async () => {
     const { capabilities } = await start();
-    expect(capabilities.completionProvider.triggerCharacters).toEqual(['<', '@', ' ', '"']);
+    expect(capabilities.completionProvider.triggerCharacters).toEqual(['<', '@', ' ', '"', '.', '$']);
     expect(capabilities.documentOnTypeFormattingProvider).toEqual({ firstTriggerCharacter: '>' });
   });
 
@@ -67,6 +67,16 @@ describe('completion feature', () => {
     const names = items.map((item) => item.label);
     expect(names).toEqual(expect.arrayContaining(['@if', '@for', '@defer', '@suspense', '@fallback', 'slot']));
     expect(names).not.toContain('action');
+  });
+
+  it("suggests the component's own symbols in expressions", async () => {
+    await start();
+    const position = await open(
+      '<state count="0" />\n<action name="reset">\n  count = 0;\n</action>\n<p>{{ c^ }}</p>\n<button @click="reset()">x</button>\n',
+    );
+    const { items } = await completion(position);
+    expect(items.find((item) => item.label === 'count')).toMatchObject({ detail: 'state = 0' });
+    expect(items.map((item) => item.label)).toContain('reset()');
   });
 
   it('answers nothing for other files', async () => {

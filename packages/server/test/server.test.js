@@ -59,7 +59,7 @@ describe('initialize', () => {
     expect(capabilities).toEqual({
       textDocumentSync: { openClose: true, change: 2, save: { includeText: false } },
       workspace: { workspaceFolders: { supported: true, changeNotifications: true } },
-      completionProvider: { triggerCharacters: ['<', '@', ' ', '"'] },
+      completionProvider: { triggerCharacters: ['<', '@', ' ', '"', '.', '$'] },
       documentOnTypeFormattingProvider: { firstTriggerCharacter: '>' },
     });
   });

@@ -1,5 +1,5 @@
 {
-  "$comment": "Fallback for avenx-core versions without language metadata: tags from templates/vscode/avenx.html-data.json.template and LIFECYCLE_HOOK_KEYS from lib/core/runtime/lifecycleHooks.js of avenx-js main (efe82cf8, 2026-12-01).",
+  "$comment": "Fallback for avenx-core versions without language metadata, from avenx-js main (efe82cf8, 2026-12-01): tags and globalAttributes from templates/vscode/avenx.html-data.json.template, lifecycleHooks = LIFECYCLE_HOOK_KEYS (lib/core/runtime/lifecycleHooks.js), bareHelpers = BARE_DOLLAR_HELPERS and thisMembers = THIS_ONLY_DOLLAR_MEMBERS (lib/core/runtime/componentHelpers.js).",
   "tags": [
     {
       "name": "state",
@@ -158,6 +158,72 @@
       "description": "Where transcluded child content renders."
     }
   ],
+  "globalAttributes": [
+    {
+      "name": "@click",
+      "description": "Click handler. The value is a statement, e.g. `count++` or `save()`."
+    },
+    {
+      "name": "@input",
+      "description": "Input handler. `event` is in scope."
+    },
+    {
+      "name": "@submit",
+      "description": "Submit handler."
+    },
+    {
+      "name": "@change",
+      "description": "Change handler."
+    },
+    {
+      "name": "@keydown",
+      "description": "Keydown handler. `event` is in scope."
+    },
+    {
+      "name": "@keyup",
+      "description": "Keyup handler. `event` is in scope."
+    },
+    {
+      "name": "@focus",
+      "description": "Focus handler. `event` is in scope."
+    },
+    {
+      "name": "@blur",
+      "description": "Blur handler. `event` is in scope."
+    },
+    {
+      "name": "@mouseenter",
+      "description": "Mouse enter handler. `event` is in scope."
+    },
+    {
+      "name": "data-ax-show",
+      "description": "Expression; toggles `display` without removing the element."
+    },
+    {
+      "name": "data-ax-class",
+      "description": "Expression producing a class map, e.g. `{ active: item.done }`."
+    },
+    {
+      "name": "data-ax-style",
+      "description": "Expression producing an inline style map."
+    },
+    {
+      "name": "data-ax-html",
+      "description": "Expression whose value is inserted as HTML. Escaped unless wrapped in html()."
+    },
+    {
+      "name": "data-ax-bind",
+      "description": "Two-way binding between a form control and a state key."
+    },
+    {
+      "name": "data-ax-key",
+      "description": "Stable identity for a list item."
+    },
+    {
+      "name": "data-ax-validate",
+      "description": "Validation rules applied to a form control."
+    }
+  ],
   "lifecycleHooks": [
     "onBeforeMount",
     "onMount",
@@ -170,5 +236,35 @@
     "onEnter",
     "onBeforeLeave",
     "onLeave"
+  ],
+  "bareHelpers": [
+    "$route",
+    "$router",
+    "$emit",
+    "$watch",
+    "$watchEffect",
+    "$nextTick",
+    "$refs",
+    "$element",
+    "$slots",
+    "$app",
+    "$resources",
+    "signal"
+  ],
+  "thisMembers": [
+    "$destroy",
+    "$isMounted",
+    "$isUnmounted",
+    "$keepAlive",
+    "$inspect",
+    "$tripDeadlockBoundary",
+    "$resetDeadlockBoundary",
+    "$validateElement",
+    "$parent",
+    "$parentComponent",
+    "$id",
+    "$instanceId",
+    "$logContext",
+    "$compiled"
   ]
 }
