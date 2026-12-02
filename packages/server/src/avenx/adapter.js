@@ -311,6 +311,18 @@ export class AvenxCore {
     }
     this._prettierPlugin = undefined;
     this._checker = undefined;
+    this._metadata = undefined;
+  }
+
+  /**
+   * Avenx's tags, their attributes and the lifecycle action names, from this
+   * avenx-core where it has them (the VS Code html-data it ships and
+   * `LIFECYCLE_HOOK_KEYS`), else from the copy bundled with the server.
+   * @returns {Promise<LanguageMetadata>}
+   */
+  async languageMetadata() {
+    this._metadata ??= loadLanguageMetadata(this.dir);
+    return this._metadata;
   }
 
   /**
@@ -431,6 +443,84 @@ export async function loadAvenxCore(location) {
     }
   }
   return new AvenxCore(location, modules, await loadMarkupParser(location.dir));
+}
+
+/**
+ * @typedef {object} TagAttribute
+ * @property {string} name As written in the tag.
+ * @property {string} [description] Markdown.
+ * @property {string} [valueSet] `v`: written without a value.
+ * @property {Array<{ name: string, description?: string }>} [values] The values it takes.
+ */
+
+/**
+ * @typedef {object} TagMetadata
+ * @property {string} name `state`, `@if`, `slot`, …
+ * @property {string} [description] Markdown.
+ * @property {TagAttribute[]} attributes The attributes it takes.
+ */
+
+/**
+ * @typedef {object} LanguageMetadata
+ * @property {TagMetadata[]} tags Declaration tags, template blocks (`@…`) and `slot`.
+ * @property {string[]} lifecycleHooks Action names the runtime calls.
+ * @property {{ tags: 'core' | 'bundled', lifecycleHooks: 'core' | 'bundled' }} source Where each came from.
+ */
+
+/** Paths inside the avenx-core package. Both are on main; 1.0.0-rc.1 has only the html-data. */
+const HTML_DATA = 'templates/vscode/avenx.html-data.json.template';
+const LIFECYCLE_HOOKS = 'lib/core/runtime/lifecycleHooks.js';
+
+/**
+ * @param {string} dir The avenx-core package.
+ * @returns {Promise<LanguageMetadata>}
+ */
+export async function loadLanguageMetadata(dir) {
+  const bundled = JSON.parse(readFileSync(new URL('./language-metadata.json', import.meta.url), 'utf8'));
+  let tags = null;
+  try {
+    tags = normalizeTags(JSON.parse(readFileSync(join(dir, ...HTML_DATA.split('/')), 'utf8')).tags);
+  } catch {
+    // Not shipped, or not JSON: use the bundled copy.
+  }
+  let lifecycleHooks = null;
+  try {
+    const module = await import(pathToFileURL(join(dir, ...LIFECYCLE_HOOKS.split('/'))).href);
+    if (Array.isArray(module.LIFECYCLE_HOOK_KEYS) && module.LIFECYCLE_HOOK_KEYS.every((n) => typeof n === 'string')) {
+      lifecycleHooks = [...module.LIFECYCLE_HOOK_KEYS];
+    }
+  } catch {
+    // Older versions do not have the list.
+  }
+  return Object.freeze({
+    tags: tags ?? normalizeTags(bundled.tags),
+    lifecycleHooks: lifecycleHooks ?? bundled.lifecycleHooks,
+    source: { tags: tags ? 'core' : 'bundled', lifecycleHooks: lifecycleHooks ? 'core' : 'bundled' },
+  });
+}
+
+/**
+ * @param {unknown} tags
+ * @returns {TagMetadata[] | null} Null when it is not a list of named tags.
+ */
+function normalizeTags(tags) {
+  if (!Array.isArray(tags) || !tags.every((tag) => typeof tag?.name === 'string')) {
+    return null;
+  }
+  return tags.map((tag) => ({
+    name: tag.name,
+    description: typeof tag.description === 'string' ? tag.description : undefined,
+    attributes: (Array.isArray(tag.attributes) ? tag.attributes : [])
+      .filter((attribute) => typeof attribute?.name === 'string')
+      .map((attribute) => ({
+        name: attribute.name,
+        description: typeof attribute.description === 'string' ? attribute.description : undefined,
+        valueSet: typeof attribute.valueSet === 'string' ? attribute.valueSet : undefined,
+        values: Array.isArray(attribute.values)
+          ? attribute.values.filter((value) => typeof value?.name === 'string')
+          : undefined,
+      })),
+  }));
 }
 
 /**

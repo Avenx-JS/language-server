@@ -48,11 +48,19 @@ describe('initialize', () => {
   });
 
   it('registers document sync, the project model and diagnostics by default', async () => {
-    expect(registeredFeatures.map((f) => f.name)).toEqual(['documents', 'projects', 'settings', 'diagnostics']);
+    expect(registeredFeatures.map((f) => f.name)).toEqual([
+      'documents',
+      'projects',
+      'settings',
+      'diagnostics',
+      'completion',
+    ]);
     const { capabilities } = await start().initialize();
     expect(capabilities).toEqual({
       textDocumentSync: { openClose: true, change: 2, save: { includeText: false } },
       workspace: { workspaceFolders: { supported: true, changeNotifications: true } },
+      completionProvider: { triggerCharacters: ['<', '@', ' ', '"'] },
+      documentOnTypeFormattingProvider: { firstTriggerCharacter: '>' },
     });
   });
 

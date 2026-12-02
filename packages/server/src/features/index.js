@@ -1,3 +1,4 @@
+import { completionFeature } from './completion.js';
 import { diagnosticsFeature } from './diagnostics.js';
 import { documentsFeature } from './documents.js';
 import { projectsFeature } from './projects.js';
@@ -69,4 +70,10 @@ import { settingsFeature } from './settings.js';
  */
 
 /** @type {ReadonlyArray<Feature>} */
-export const features = Object.freeze([documentsFeature, projectsFeature, settingsFeature, diagnosticsFeature]);
+export const features = Object.freeze([
+  documentsFeature,
+  projectsFeature,
+  settingsFeature,
+  diagnosticsFeature,
+  completionFeature,
+]);

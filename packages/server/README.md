@@ -90,6 +90,25 @@ avenx-js checkout:
 AVENX_JS_DIR=../avenx-js npx vitest run parity
 ```
 
+### Completion
+
+In `.component.js` and `.page.js` files:
+
+- At the top level, outside any element: the declarations `<state>`, `<computed>`, `<action>`, `<resource>` and
+  `<contract>` as snippets (no second `<state>`: only the first is read), and the template blocks.
+- In the template, after `<` or `<@`: the blocks `<@if>`, `<@elseif>`, `<@else>`, `<@for>`, `<@empty>`, `<@defer>`,
+  `<@placeholder>`, `<@loading>`, `<@suspense>`, `<@errorBoundary>`, `<@deadlock>`, `<@fallback>`, `<@css />` and
+  `<slot>`, with their closing tag. `<@elseif>` / `<@else>` and `<@empty>` have none: `</@if>` and `</@for>` close them.
+- In a declaration's open tag: its attributes; in `<action name="…">` the lifecycle actions, in `onConflict="…"` its
+  values.
+
+Tags, attributes and lifecycle actions come from the project's avenx-core (the VS Code html-data it ships and
+`LIFECYCLE_HOOK_KEYS`). What a version lacks comes from
+[`src/avenx/language-metadata.json`](src/avenx/language-metadata.json), a copy from avenx-js main.
+
+Typing the `>` of `<@if …>`, `<@for …>`, `<action …>` and the other tags with a body adds the closing tag when the
+document lacks one (`textDocument/onTypeFormatting`). VS Code applies it only with `editor.formatOnType` on.
+
 ## Adding a feature
 
 Features are registered in [`src/features/index.js`](src/features/index.js). The `initialize` capabilities are built
