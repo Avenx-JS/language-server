@@ -27,6 +27,11 @@ server in its `node_modules`, starts it over Node IPC, contributes the `avenx.*`
 `workspace/configuration` for them. In an untrusted workspace it passes `useWorkspaceAvenxCore: false`. Server
 traces go to the output channel with `avenx.trace.server`.
 
+### Other editors
+
+Guides for Neovim, Zed, Helix, Sublime Text and JetBrains IDEs (LSP4IJ), with the file type setup each editor needs:
+[docs/editors](https://github.com/Avenx-JS/language-server/tree/main/docs/editors).
+
 ### Status for clients
 
 Two custom messages let a client show the server state without parsing log lines:

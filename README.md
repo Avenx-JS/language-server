@@ -11,9 +11,12 @@ Editor support for [Avenx-JS](https://github.com/Avenx-JS/avenx-js) projects thr
 
 - **VS Code:** the [Avenx extension](https://github.com/Avenx-JS/vscode-extension) starts this server. It also brings
   the grammar, snippets and, when the server cannot start, save-time `avenx check` diagnostics.
-- **Other editors:** run `avenx-language-server --stdio` for `*.component.js`, `*.page.js`, `*.bridge.js`,
-  `*.guard.js`, their `*.component.css` / `*.page.css` stylesheets and `avenx.config.json` (see the
-  [server README](packages/server/README.md#usage)).
+- **Other editors:** `npm i -g avenx-language-server`, then run `avenx-language-server --stdio` for
+  `*.component.js`, `*.page.js`, `*.bridge.js`, `*.guard.js`, their `*.component.css` / `*.page.css` stylesheets and
+  `avenx.config.json`. Setup guides: [Neovim](docs/editors/neovim.md), [Zed](docs/editors/zed.md),
+  [Helix](docs/editors/helix.md), [Sublime Text](docs/editors/sublime-text.md),
+  [JetBrains (LSP4IJ)](docs/editors/jetbrains.md); file types, options and settings are in the
+  [overview](docs/editors/README.md).
 
 ## Goal
 
