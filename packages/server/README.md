@@ -243,6 +243,26 @@ name, a `$refs` entry or JavaScript's own names get no token. Legend:
 Event attributes (`@click`) stay with the grammar. The VS Code extension maps the types to the scopes above through
 `semanticTokenScopes`, so themes that only know TextMate scopes color them as well.
 
+### Formatting
+
+`textDocument/formatting` formats components, pages and their stylesheets as `avenx format` does: Prettier with
+avenx-core's plugin (`avenx-core/tooling/prettierPlugin`), so the result is the same as the CLI's for the same file.
+
+- Prettier is the project's (version 3 or later) when installed, otherwise the one bundled with the server. The
+  plugin is the project's avenx-core's, falling back to the bundled avenx-core's.
+- The project's `.prettierrc` (any form Prettier reads) and `.editorconfig` apply, as with the CLI. The editor's tab
+  settings in the request do not, since `avenx format` would not see them either.
+- Files matched by the project's `.prettierignore` or `.gitignore` are left alone.
+- With `useWorkspaceAvenxCore: false` (untrusted workspace) neither the project's Prettier nor a config file that is
+  code (`.prettierrc.js`, `prettier.config.mjs`, …) is loaded.
+- A file Prettier cannot format (a syntax error, a plugin error) gets an error message (`window/showMessage`) and no
+  edit. An edit is never sent for a document that changed while it was formatted.
+
+`textDocument/rangeFormatting` is not advertised: the plugin's parsers do not support ranges.
+
+avenx-core 1.0.0-rc.1's plugin fails on every template (its HTML printer skips Prettier's own preprocessing), in
+`avenx format` as well; until that is fixed upstream only stylesheets are formatted, and templates report the error.
+
 ## Adding a feature
 
 Features are registered in [`src/features/index.js`](src/features/index.js). The `initialize` capabilities are built

@@ -5,6 +5,7 @@ import {
   InitializeRequest,
   LogMessageNotification,
   LogTraceNotification,
+  ShowMessageNotification,
   StreamMessageReader,
   StreamMessageWriter,
 } from 'vscode-languageserver/node';
@@ -31,8 +32,10 @@ export function startInProcess({ features, console: target = {}, exit = () => {}
   );
   const logs = [];
   const traces = [];
+  const messages = [];
   client.onNotification(LogMessageNotification.type, (params) => logs.push(params));
   client.onNotification(LogTraceNotification.type, (params) => traces.push(params));
+  client.onNotification(ShowMessageNotification.type, (params) => messages.push(params));
   client.listen();
 
   return {
@@ -41,6 +44,7 @@ export function startInProcess({ features, console: target = {}, exit = () => {}
     proc,
     logs,
     traces,
+    messages,
     clientToServer,
     initialize: async (params = {}) => {
       const result = await client.sendRequest(InitializeRequest.type, {

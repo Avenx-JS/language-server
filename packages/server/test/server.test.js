@@ -60,6 +60,7 @@ describe('initialize', () => {
       'rename',
       'outline',
       'semanticTokens',
+      'formatting',
     ]);
     const { capabilities } = await start().initialize();
     expect(capabilities).toEqual({
@@ -83,6 +84,7 @@ describe('initialize', () => {
       foldingRangeProvider: true,
       selectionRangeProvider: true,
       semanticTokensProvider: { legend: LEGEND, full: { delta: true }, range: true },
+      documentFormattingProvider: true,
     });
   });
 
