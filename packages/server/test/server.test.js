@@ -55,6 +55,7 @@ describe('initialize', () => {
       'diagnostics',
       'completion',
       'hover',
+      'navigation',
     ]);
     const { capabilities } = await start().initialize();
     expect(capabilities).toEqual({
@@ -63,6 +64,10 @@ describe('initialize', () => {
       completionProvider: { triggerCharacters: ['<', '@', ' ', '"', '.', '$'] },
       documentOnTypeFormattingProvider: { firstTriggerCharacter: '>' },
       hoverProvider: true,
+      definitionProvider: true,
+      referencesProvider: true,
+      documentHighlightProvider: true,
+      implementationProvider: true,
     });
   });
 

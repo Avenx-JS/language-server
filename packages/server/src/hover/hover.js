@@ -233,7 +233,7 @@ async function componentHover(context, name) {
  * @param {string} before The region's text up to the name.
  * @returns {'state' | '$refs' | 'this' | null | undefined}
  */
-function ownerOf(before) {
+export function ownerOf(before) {
   if (!/\??\.\s*$/.test(before)) {
     return null;
   }

@@ -154,6 +154,27 @@ Hovers are Markdown, or plain text when the client's `hover.contentFormat` prefe
 The documentation pages come from the html-data `references` where an avenx-core ships them, else from the `docs`
 list in [`src/avenx/language-metadata.json`](src/avenx/language-metadata.json).
 
+### Navigation
+
+Go to definition, find references and document highlights work on:
+
+| Symbol            | Declaration                                              | Uses                                                    |
+| ----------------- | -------------------------------------------------------- | ------------------------------------------------------- |
+| State key         | its attribute in the first `<state>`                     | expressions; `state.x` / `this.state.x` in actions too  |
+| Computed value    | `<computed name="…">`                                    | expressions, `state.x`, `this.x`                        |
+| Action, resource  | `<action name="…">`, `<resource name="…">`               | expressions, `this.x`                                   |
+| Ref               | `data-ax-ref="…"`                                        | `$refs.x`, `this.$refs.x`                               |
+| `<@for>` variable | its name in the `<@for>` header (`index`: the tag)       | expressions inside that `<@for>`                        |
+| Style block       | `name {` in the companion `.component.css` / `.page.css` | `@css name` and `<@css name />` in the template         |
+| Component         | its `.component.js` file                                 | `<Name …>` / `</Name>` in every template of the project |
+
+Names resolve like completion and hover: a `<@for>` variable shadows the component's names, and bare names in action
+bodies are JavaScript's. Strings and comments are skipped. Highlights mark declarations as writes. Go to
+implementation on a component tag opens the component's stylesheet.
+
+Component tags are matched with their registered casing (`<UserCard>`), as the compiler does: `<user-card>` is an HTML
+element, not a component.
+
 ## Adding a feature
 
 Features are registered in [`src/features/index.js`](src/features/index.js). The `initialize` capabilities are built
