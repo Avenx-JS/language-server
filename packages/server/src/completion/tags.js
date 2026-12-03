@@ -1,5 +1,6 @@
 import { CompletionItemKind, InsertTextFormat, MarkupKind } from 'vscode-languageserver/node';
-import { completeActionBody, completeExpression, completeHtmlAttributes } from './expressions.js';
+import { componentTagItems, isComponentTag, propItems, styleBlockItems, styleBlockNameStart } from './components.js';
+import { attributeNamePlace, completeActionBody, completeExpression, completeHtmlAttributes } from './expressions.js';
 
 /** The declaration tags, in the order they are offered. */
 export const DECLARATION_TAGS = ['state', 'computed', 'action', 'resource', 'contract'];
@@ -59,7 +60,22 @@ export const AUTO_CLOSED_TAGS = new Set([
  * @property {import('../avenx/adapter.js').LanguageMetadata} metadata Tags, attributes, lifecycle actions.
  * @property {boolean} snippets Whether the client supports snippets.
  * @property {import('../regions/model.js').RegionMap} map The document's regions, for its symbols.
+ * @property {import('./components.js').CrossFile} [crossFile] Child components, their props and the
+ *   companion stylesheet's blocks; without it only the component's own names are offered.
  */
+
+/** Section snippets of a `.component.css` / `.page.css`. */
+export const STYLESHEET_SNIPPETS = {
+  '@css': {
+    snippet: '<@css>\n\t${1:block} {\n\t\t$0\n\t}\n</@css>',
+    description:
+      'Scoped style blocks. Each `name { … }` becomes a class the template applies with `@css name`; its rules stay inside the component.',
+  },
+  '@global': {
+    snippet: '<@global>\n\t$0\n</@global>',
+    description: 'Rules emitted as written, not scoped to the component; also where `@def` tokens are declared.',
+  },
+};
 
 /**
  * The completions at the cursor of a component or page.
@@ -68,6 +84,11 @@ export const AUTO_CLOSED_TAGS = new Set([
  */
 export function complete(context) {
   const hit = context.regionAt(context.offset);
+  const blockStart = styleBlockNameStart(context.document.text, hit, context.offset);
+  if (blockStart !== null) {
+    const blocks = context.crossFile?.cssBlocks;
+    return blocks ? styleBlockItems(blocks, context.document.rangeAt(blockStart, context.offset)) : [];
+  }
   if (hit?.type === 'expression') {
     return completeExpression(context, hit);
   }
@@ -78,7 +99,17 @@ export function complete(context) {
     return completeInDeclaration(context, hit);
   }
   if (hit?.inOpenTag && hit.element && !hit.element.directive && hit.type === 'template') {
-    return completeHtmlAttributes(context, hit);
+    const attributes = completeHtmlAttributes(context, hit);
+    const props = context.crossFile?.props;
+    const place = props?.length && isComponentTag(hit.element.name) ? attributeNamePlace(context, hit) : null;
+    if (!place) {
+      return attributes;
+    }
+    const component = hit.element.name;
+    return [
+      ...propItems(props, { component, present: place.others, range: place.range, snippets: context.snippets }),
+      ...attributes,
+    ];
   }
   return completeTags(context);
 }
@@ -138,7 +169,41 @@ function completeTags(context) {
       );
     }
   }
+  if (context.crossFile) {
+    items.push(...componentTagItems(context.crossFile.components, { range, withBracket, snippets: context.snippets }));
+  }
   return items;
+}
+
+/**
+ * `<@css>` / `<@global>` sections in a `.component.css` / `.page.css`,
+ * between sections only.
+ * @param {Pick<CompletionContext, 'document' | 'offset' | 'regionAt' | 'snippets'>} context
+ * @returns {import('vscode-languageserver/node').CompletionItem[]}
+ */
+export function completeStylesheet({ document, offset, regionAt, snippets }) {
+  const lineStart = document.offsetAt({ line: document.positionAt(offset).line, character: 0 });
+  const before = document.text.slice(lineStart, offset);
+  const typed = /<(@?[\w-]*)$/.exec(before) ?? /^\s*(@?[\w-]*)$/.exec(before);
+  if (!typed) {
+    return [];
+  }
+  const withBracket = typed[0].startsWith('<');
+  const start = offset - typed[1].length - (withBracket ? 1 : 0);
+  if (regionAt(start)?.type !== 'other') {
+    return [];
+  }
+  const range = document.rangeAt(start, offset);
+  return Object.entries(STYLESHEET_SNIPPETS).map(([name, { snippet, description }], index) => ({
+    label: name,
+    kind: CompletionItemKind.Snippet,
+    detail: 'Avenx stylesheet section',
+    documentation: markdown(description),
+    filterText: withBracket ? `<${name}` : name,
+    sortText: String(index),
+    textEdit: { range, newText: snippets ? snippet : plain(snippet) },
+    insertTextFormat: snippets ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
+  }));
 }
 
 /**

@@ -2,8 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   CompletionRequest,
+  DidChangeTextDocumentNotification,
+  DidChangeWatchedFilesNotification,
   DidOpenTextDocumentNotification,
   DocumentOnTypeFormattingRequest,
+  FileChangeType,
 } from 'vscode-languageserver/node';
 import { completionFeature } from '../../src/features/completion.js';
 import { documentsFeature } from '../../src/features/documents.js';
@@ -95,5 +98,105 @@ describe('completion feature', () => {
       options: { tabSize: 2, insertSpaces: true },
     });
     expect(edits).toEqual([{ range: { start: position, end: position }, newText: '</@if>' }]);
+  });
+});
+
+describe('cross-file completion', () => {
+  const tagLabels = (items) => items.filter((item) => item.detail?.includes('component')).map((item) => item.label);
+
+  it('lists child components with their registered casing, and the built-ins', async () => {
+    fixture.write('src/components/user-card.component.js', '<p>{{ props.name }}</p>');
+    fixture.write('src/pages/home.page.js', '<h1>home</h1>');
+    await start();
+    const { items } = await completion(await open('<div>\n  <^\n</div>\n'));
+    expect(tagLabels(items)).toEqual(['Card', 'UserCard', 'VirtualList']);
+    expect(items.find((item) => item.label === 'UserCard')).toMatchObject({
+      detail: 'Avenx component',
+      filterText: '<UserCard',
+      textEdit: { newText: '<UserCard$1 />' },
+    });
+    expect(items.find((item) => item.label === 'VirtualList').detail).toBe('Avenx built-in component');
+  });
+
+  it('offers a new component file without a reload', async () => {
+    await start();
+    const position = await open('<div>\n  <^\n</div>\n');
+    expect(tagLabels((await completion(position)).items)).not.toContain('PriceTag');
+
+    const uri = fixture.write('src/components/price-tag.component.js', '<span></span>');
+    await session.client.sendNotification(DidChangeWatchedFilesNotification.type, {
+      changes: [{ uri, type: FileChangeType.Created }],
+    });
+    // The watcher event is applied asynchronously; no request reloads anything.
+    let labels = [];
+    for (let attempt = 0; attempt < 100 && !labels.includes('PriceTag'); attempt++) {
+      labels = tagLabels((await completion(position)).items);
+    }
+    expect(labels).toContain('PriceTag');
+  });
+
+  it('offers an open component file the watcher has not reported yet', async () => {
+    await start();
+    const position = await open('<div>\n  <^\n</div>\n');
+    await open('', 'src/components/fresh-panel.component.js');
+    expect(tagLabels((await completion(position)).items)).toContain('FreshPanel');
+  });
+
+  it('offers the props a child reads that the tag does not pass yet', async () => {
+    fixture.write(
+      'src/components/user-card.component.js',
+      '<computed name="initial" value="props.name[0]" />\n<p>{{ props.name }} {{ this.props.role }}</p>\n',
+    );
+    await start();
+    const { items } = await completion(await open('<UserCard :name="n" ^/>\n'));
+    const props = items.filter((item) => item.detail === 'prop of <UserCard>');
+    expect(props.map((item) => item.label)).toEqual(['role']);
+    expect(props[0].textEdit.newText).toBe('role="$1"');
+    expect(items.map((item) => item.label)).toContain('@click');
+  });
+
+  it('lists exactly the blocks of the companion stylesheet after @css', async () => {
+    fixture.write('src/components/card.component.css', '<@css>\n  card { padding: 0; }\n  title { a { } }\n</@css>\n');
+    await start();
+    const { items } = await completion(await open('<div @css ^>x</div>\n'));
+    expect(items.map((item) => item.label)).toEqual(['card', 'title']);
+    expect(items[0].detail).toBe('style block in card.component.css');
+
+    const element = await completion(await open('<div>\n  <@css ti^ />\n</div>\n'));
+    expect(element.items.map((item) => item.label)).toEqual(['card', 'title']);
+    expect(element.items[1].textEdit.range).toEqual({
+      start: { line: 1, character: 8 },
+      end: { line: 1, character: 10 },
+    });
+  });
+
+  it('follows the open stylesheet as blocks are added', async () => {
+    const css = 'src/components/card.component.css';
+    fixture.write(css, '<@css>\n  card {}\n</@css>\n');
+    await start();
+    const position = await open('<div @css ^>x</div>\n');
+    await open('<@css>\n  card {}\n</@css>\n', css);
+    await session.client.sendNotification(DidChangeTextDocumentNotification.type, {
+      textDocument: { uri: fixture.uri(css), version: 2 },
+      contentChanges: [{ text: '<@css>\n  card {}\n  badge {}\n</@css>\n' }],
+    });
+    expect((await completion(position)).items.map((item) => item.label)).toEqual(['card', 'badge']);
+  });
+
+  it('offers nothing after @css without a stylesheet', async () => {
+    await start();
+    expect((await completion(await open('<div @css ^>x</div>\n'))).items).toEqual([]);
+  });
+
+  it('offers the <@css> and <@global> sections in a component stylesheet', async () => {
+    const css = 'src/components/card.component.css';
+    fixture.write(css, '');
+    await start();
+    const { items } = await completion(await open('<@css>\n  card {}\n</@css>\n<@^', css), css);
+    expect(items.map((item) => item.label)).toEqual(['@css', '@global']);
+    expect(items[1].textEdit.newText).toBe('<@global>\n\t$0\n</@global>');
+
+    const inside = await completion(await open('<@css>\n  ^\n</@css>\n', css), css);
+    expect(inside.items).toEqual([]);
   });
 });

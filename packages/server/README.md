@@ -109,6 +109,17 @@ In `.component.js` and `.page.js` files:
   `$refs`, …). `data-ax-bind` offers only state keys.
 - After `state.` / `this.state.`, `$refs.` / `this.$refs.` (the template's `data-ax-ref` names) and `this.`: their
   members, in expressions and in action bodies.
+- In the template, after `<`: the project's components with their registered casing (`<UserCard />`), and the
+  framework's built-ins (`<VirtualList />`, from avenx-core's `builtinComponents.js`). Pages are not offered.
+- In a component's open tag: the props it reads (`props.name` / `this.props.name` in its file) that the tag does not
+  pass yet. Avenx has no prop declarations, so what a child reads is what it takes.
+- After `@css ` (`<p @css |>`) and `<@css |`: the block names of the companion `.component.css` / `.page.css`.
+
+In `.component.css` and `.page.css` files, between sections: `<@css>` and `<@global>` as snippets.
+
+Components, props and blocks are read on every request: from the component registry, the open documents and the
+files on disk. A new component file is offered once the file watcher reports it (or as soon as it is open), and a
+block as soon as it is typed into the open stylesheet.
 
 Tags, attributes, lifecycle actions and helpers come from the project's avenx-core (the VS Code html-data it ships,
 `LIFECYCLE_HOOK_KEYS`, `BARE_DOLLAR_HELPERS` and `THIS_ONLY_DOLLAR_MEMBERS`). What a version lacks comes from

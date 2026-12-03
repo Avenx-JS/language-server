@@ -36,7 +36,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import semver from 'semver';
 import { formatError } from '../logger.js';
 import { pathKey } from '../project/paths.js';
-import { Checker, CHECK_MODULES, OPTIONAL_CHECK_MODULES } from './check.js';
+import { Checker, CHECK_MODULES, OPTIONAL_CHECK_MODULES, RC1_BUILTIN_COMPONENTS } from './check.js';
 
 export const CONFIG_FILE_NAME = 'avenx.config.json';
 
@@ -312,6 +312,7 @@ export class AvenxCore {
     this._prettierPlugin = undefined;
     this._checker = undefined;
     this._metadata = undefined;
+    this._builtins = undefined;
   }
 
   /**
@@ -323,6 +324,20 @@ export class AvenxCore {
   async languageMetadata() {
     this._metadata ??= loadLanguageMetadata(this.dir);
     return this._metadata;
+  }
+
+  /**
+   * The component tags the framework provides (`<VirtualList>`), from
+   * `builtinComponents.js` of this avenx-core; versions without it get the
+   * list 1.0.0-rc.1 ships. Only that module is loaded, not the compiler.
+   * @returns {Promise<ReadonlyArray<string>>}
+   */
+  async builtinComponents() {
+    this._builtins ??= import(pathToFileURL(join(this.dir, ...OPTIONAL_CHECK_MODULES.builtins.split('/'))).href)
+      .then((module) => [...(module.BUILTIN_COMPONENTS ?? [])].filter((name) => typeof name === 'string'))
+      .catch(() => null)
+      .then((names) => Object.freeze(names?.length ? names : [...RC1_BUILTIN_COMPONENTS]));
+    return this._builtins;
   }
 
   /**

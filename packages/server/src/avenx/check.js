@@ -47,7 +47,7 @@ export const OPTIONAL_CHECK_MODULES = {
  * (1.0.0-rc.1 ships the virtual list runtime, but its compiler reports
  * `<VirtualList>` as unresolved, AVX_W46).
  */
-const RC1_BUILTIN_COMPONENTS = ['VirtualList'];
+export const RC1_BUILTIN_COMPONENTS = ['VirtualList'];
 
 /**
  * Names (in `AvenxErrorCodes`) of the codes that are about a stylesheet

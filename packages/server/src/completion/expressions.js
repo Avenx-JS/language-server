@@ -159,18 +159,12 @@ function completeMembers(context, before) {
  * @returns {import('vscode-languageserver/node').CompletionItem[]}
  */
 export function completeHtmlAttributes(context, hit) {
-  const { offset } = context;
-  const attribute = hit.attribute;
-  if (attribute && (attribute.valueStart !== -1 ? offset >= attribute.valueStart : offset > attribute.nameEnd)) {
+  const place = attributeNamePlace(context, hit);
+  if (!place) {
     return [];
   }
-  // After a space or within a name; not after stray characters (`<div <|`).
-  if (!/[\s\w@:.-]$/.test(context.document.text.slice(Math.max(0, offset - 1), offset))) {
-    return [];
-  }
-  const typing = attribute && offset <= attribute.nameEnd ? attribute : null;
-  const present = new Set(hit.element.attributes.filter((a) => a !== typing).map((a) => a.name));
-  const range = context.document.rangeAt(typing ? typing.start : offset, offset);
+  const { range, others } = place;
+  const present = new Set(others.map((a) => a.name));
   const known = new Set(context.metadata.globalAttributes.map((a) => a.name));
   return [...context.metadata.globalAttributes, ...EXTRA_ATTRIBUTES.filter((a) => !known.has(a.name))]
     .filter((candidate) => !present.has(candidate.name))
@@ -182,6 +176,30 @@ export function completeHtmlAttributes(context, hit) {
       textEdit: { range, newText: context.snippets ? `${candidate.name}="$1"` : `${candidate.name}=""` },
       insertTextFormat: context.snippets ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
     }));
+}
+
+/**
+ * Where an attribute name typed at the cursor of an open tag goes.
+ * @param {SymbolContext} context
+ * @param {import('../regions/model.js').RegionHit} hit In the open tag of `hit.element`.
+ * @returns {{ range: import('vscode-languageserver/node').Range, others: import('../regions/model.js').Attribute[] } | null}
+ *   The range to replace and the tag's other attributes; null when the
+ *   cursor is in or past a value, or after stray characters (`<div <|`).
+ */
+export function attributeNamePlace(context, hit) {
+  const { offset } = context;
+  const attribute = hit.attribute;
+  if (attribute && (attribute.valueStart !== -1 ? offset >= attribute.valueStart : offset > attribute.nameEnd)) {
+    return null;
+  }
+  if (!/[\s\w@:.-]$/.test(context.document.text.slice(Math.max(0, offset - 1), offset))) {
+    return null;
+  }
+  const typing = attribute && offset <= attribute.nameEnd ? attribute : null;
+  return {
+    range: context.document.rangeAt(typing ? typing.start : offset, offset),
+    others: hit.element.attributes.filter((a) => a !== typing),
+  };
 }
 
 /**

@@ -1,16 +1,21 @@
 import { CompletionRequest, DocumentOnTypeFormattingRequest } from 'vscode-languageserver/node';
-import { closingTagFor, complete } from '../completion/tags.js';
+import { gatherCrossFile } from '../completion/components.js';
+import { closingTagFor, complete, completeStylesheet } from '../completion/tags.js';
 
 /** File kinds with declarations and a template. */
 const SOURCE_KINDS = new Set(['component', 'page']);
 
+/** Companion stylesheets, made of `<@css>` / `<@global>` sections. */
+const STYLESHEET_KINDS = new Set(['componentCss', 'pageCss']);
+
 /**
- * Completion of Avenx tags, their attributes and the component's own symbols
- * in expressions, and closing tags added when an open tag is finished with
- * `>` (on-type formatting).
+ * Completion of Avenx tags, their attributes, the component's own symbols in
+ * expressions, child components and their props, and the companion
+ * stylesheet's blocks after `@css`; in stylesheets, its sections. Closing
+ * tags are added when an open tag is finished with `>` (on-type formatting).
  *
- * `<`, `@`, a space (next attribute), `"` (attribute value), `.` (member) and
- * `$` (helper) trigger it.
+ * `<`, `@`, a space (next attribute, block name), `"` (attribute value), `.`
+ * (member) and `$` (helper) trigger it.
  * @type {import('./index.js').Feature}
  */
 export const completionFeature = {
@@ -31,11 +36,22 @@ export const completionFeature = {
     };
 
     onRequest(CompletionRequest.type, async ({ textDocument, position }) => {
-      const document = sourceDocument(textDocument.uri);
-      if (!document) {
+      const document = documents.get(textDocument.uri);
+      if (document && STYLESHEET_KINDS.has(document.kind)) {
+        const map = await regions.regionsOf(document);
+        const items = completeStylesheet({
+          document,
+          offset: document.offsetAt(position),
+          regionAt: (offset) => map.at(offset),
+          snippets,
+        });
+        return { isIncomplete: false, items };
+      }
+      if (!document || !SOURCE_KINDS.has(document.kind)) {
         return null;
       }
-      const core = projects.projectFor(document.uri)?.core ?? (await cores.bundled());
+      const project = projects.projectFor(document.uri);
+      const core = project?.core ?? (await cores.bundled());
       const [map, parser, metadata] = await Promise.all([
         regions.regionsOf(document),
         regions.parserFor(document.uri),
@@ -44,14 +60,17 @@ export const completionFeature = {
       if (!parser) {
         return null;
       }
+      const offset = document.offsetAt(position);
+      const crossFile = await gatherCrossFile({ document, offset, map, project, core, documents });
       const items = complete({
         document,
-        offset: document.offsetAt(position),
-        regionAt: (offset) => map.at(offset),
+        offset,
+        regionAt: (at) => map.at(at),
         regions: map.regions,
         map,
         metadata,
         snippets,
+        crossFile,
       });
       return { isIncomplete: false, items };
     });
