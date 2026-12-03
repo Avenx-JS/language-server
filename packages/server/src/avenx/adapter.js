@@ -220,6 +220,9 @@ const RC1_DECLARATION_TAGS = ['state', 'computed', 'action', 'resource', 'contra
  *   Reads the attributes between two offsets, as `scanTags` does.
  * @property {ReadonlySet<string>} declarationTags Lower-case declaration tag names.
  * @property {ReadonlySet<string>} voidTags Lower-case HTML void element names.
+ * @property {((raw: string) => { value: unknown }) | null} readStateValue How the compiler
+ *   coerces a `<state>` value (`"0"` → `0`), `readStateValue` / `coerceValue` of
+ *   `declarations.js`; null when this version has neither.
  */
 
 /**
@@ -242,6 +245,12 @@ export async function loadMarkupParser(dir) {
       parseAttributeRegion: scanner.parseAttributeRegion,
       declarationTags: new Set(declarations.DECLARATION_TAGS ?? RC1_DECLARATION_TAGS),
       voidTags: new Set(htmlTree.DEFAULT_VOID_TAGS ?? []),
+      readStateValue:
+        typeof declarations.readStateValue === 'function'
+          ? declarations.readStateValue
+          : typeof declarations.coerceValue === 'function'
+            ? (raw) => ({ value: declarations.coerceValue(raw) })
+            : null,
     };
     const complete = ['tokenizeMarkup', 'interpolationEnd', 'scanTags', 'parseAttributeRegion'].every(
       (name) => typeof parser[name] === 'function',
@@ -313,6 +322,7 @@ export class AvenxCore {
     this._checker = undefined;
     this._metadata = undefined;
     this._builtins = undefined;
+    this._catalogue = undefined;
   }
 
   /**
@@ -338,6 +348,38 @@ export class AvenxCore {
       .catch(() => null)
       .then((names) => Object.freeze(names?.length ? names : [...RC1_BUILTIN_COMPONENTS]));
     return this._builtins;
+  }
+
+  /**
+   * The entry of `avenx explain <code>`: avenx-core's diagnostic catalogue,
+   * loaded on its own (not with the compiler).
+   * @param {string} code `AVX_W29`, also `W29` / `avx_w29`.
+   * @returns {Promise<CatalogueEntry | null>} Null for an unknown code or a version without the catalogue.
+   */
+  async explain(code) {
+    this._catalogue ??= import(pathToFileURL(join(this.dir, ...OPTIONAL_CHECK_MODULES.catalogue.split('/'))).href)
+      .then((module) => (typeof module.getDiagnostic === 'function' ? module.getDiagnostic : null))
+      .catch(() => null);
+    const getDiagnostic = await this._catalogue;
+    let entry;
+    try {
+      entry = getDiagnostic?.(code);
+    } catch {
+      return null;
+    }
+    if (!entry || typeof entry.code !== 'string' || typeof entry.summary !== 'string') {
+      return null;
+    }
+    const text = (value) => (typeof value === 'string' ? value : undefined);
+    return {
+      code: entry.code,
+      name: text(entry.name),
+      severity: text(entry.severity),
+      summary: entry.summary,
+      causes: stringList(entry.causes) ?? [],
+      remedies: stringList(entry.remedies) ?? [],
+      docsUrl: text(entry.docsUrl),
+    };
   }
 
   /**
@@ -465,6 +507,7 @@ export async function loadAvenxCore(location) {
  * @property {string} name As written in the tag.
  * @property {string} [description] Markdown.
  * @property {string} [valueSet] `v`: written without a value.
+ * @property {Array<{ name: string, url: string }>} [references] Documentation links (html-data).
  * @property {Array<{ name: string, description?: string }>} [values] The values it takes.
  */
 
@@ -472,7 +515,20 @@ export async function loadAvenxCore(location) {
  * @typedef {object} TagMetadata
  * @property {string} name `state`, `@if`, `slot`, …
  * @property {string} [description] Markdown.
+ * @property {Array<{ name: string, url: string }>} [references] Documentation links (html-data).
  * @property {TagAttribute[]} attributes The attributes it takes.
+ */
+
+/**
+ * What `avenx explain` shows for a diagnostic code.
+ * @typedef {object} CatalogueEntry
+ * @property {string} code `AVX_…`
+ * @property {string} [name] E.g. `CompilerSrcDirMissing`.
+ * @property {string} [severity] `error` / `warning`, by default.
+ * @property {string} summary One sentence.
+ * @property {string[]} causes Common causes.
+ * @property {string[]} remedies How to fix it.
+ * @property {string} [docsUrl] Its documentation section.
  */
 
 /**
@@ -484,6 +540,8 @@ export async function loadAvenxCore(location) {
  * @property {string[]} thisMembers `$destroy`, `$parent`, …: only as `this.$…`.
  * @property {Record<'tags' | 'globalAttributes' | 'lifecycleHooks' | 'bareHelpers' | 'thisMembers', 'core' | 'bundled'>} source
  *   Where each came from.
+ * @property {(name: string) => string | undefined} docsUrl The documentation page of a tag
+ *   (`state`, `@if`, `VirtualList`) or template attribute (`@click`, `data-ax-show`).
  */
 
 /** Paths inside the avenx-core package. All are on main; 1.0.0-rc.1 has only the html-data. */
@@ -525,7 +583,47 @@ export async function loadLanguageMetadata(dir) {
     metadata[key] = found[key] ?? fallback[key];
     metadata.source[key] = found[key] ? 'core' : 'bundled';
   }
+  metadata.docsUrl = docsUrls(bundled.docs, metadata.tags, metadata.globalAttributes);
   return Object.freeze(metadata);
+}
+
+/**
+ * Looks up documentation pages: the html-data `references` URL of a tag or
+ * attribute, else the bundled page list, else the events page for `@…`
+ * attributes and the directives page for `data-ax-*`.
+ * @param {{ base: string, pages: Record<string, string>, events: string, directives: string }} docs
+ * @param {TagMetadata[]} tags
+ * @param {TagAttribute[]} attributes
+ * @returns {(name: string) => string | undefined}
+ */
+function docsUrls(docs, tags, attributes) {
+  const referenced = new Map();
+  for (const entry of [...tags, ...attributes]) {
+    if (entry.references?.[0]) {
+      referenced.set(entry.name, entry.references[0].url);
+    }
+  }
+  const tagNames = new Set(tags.map((tag) => tag.name));
+  return (name) => {
+    let page = docs.pages[name];
+    if (!page && name.startsWith('@') && !tagNames.has(name)) {
+      page = docs.events;
+    } else if (!page && name.startsWith('data-ax-')) {
+      page = docs.directives;
+    }
+    return referenced.get(name) ?? (page ? new URL(page, docs.base).href : undefined);
+  };
+}
+
+/**
+ * @param {unknown} references html-data `references`.
+ * @returns {Array<{ name: string, url: string }> | undefined}
+ */
+function normalizeReferences(references) {
+  const list = Array.isArray(references)
+    ? references.filter((reference) => typeof reference?.url === 'string' && reference.url)
+    : [];
+  return list.length ? list.map(({ name, url }) => ({ name: String(name ?? url), url })) : undefined;
 }
 
 /**
@@ -547,6 +645,7 @@ function normalizeTags(tags) {
   return tags.map((tag) => ({
     name: tag.name,
     description: typeof tag.description === 'string' ? tag.description : undefined,
+    references: normalizeReferences(tag.references),
     attributes: normalizeAttributes(tag.attributes) ?? [],
   }));
 }
@@ -565,6 +664,7 @@ function normalizeAttributes(attributes) {
       name: attribute.name,
       description: typeof attribute.description === 'string' ? attribute.description : undefined,
       valueSet: typeof attribute.valueSet === 'string' ? attribute.valueSet : undefined,
+      references: normalizeReferences(attribute.references),
       values: Array.isArray(attribute.values)
         ? attribute.values.filter((value) => typeof value?.name === 'string')
         : undefined,

@@ -119,7 +119,7 @@ export async function gatherCrossFile({ document, offset, map, project, core, do
  * @param {import('../documents/store.js').DocumentStore} documents
  * @returns {Promise<ComponentTag[]>}
  */
-async function componentTags(project, core, documents) {
+export async function componentTags(project, core, documents) {
   /** @type {Map<string, ComponentTag>} */
   const byName = new Map();
   if (project) {
@@ -151,7 +151,7 @@ async function componentTags(project, core, documents) {
  * @param {string} path
  * @returns {Promise<string | null>} Null when neither exists.
  */
-async function readText(documents, path) {
+export async function readText(documents, path) {
   const key = pathKey(path);
   const open = documents.all().find((candidate) => {
     const candidatePath = uriToPath(candidate.uri);

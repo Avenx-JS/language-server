@@ -397,6 +397,16 @@ export class DiagnosticsService {
   // ---- results ----
 
   /**
+   * The diagnostics last computed for an open document, as the client was
+   * sent them (or will pull them). Starts no check.
+   * @param {import('../documents/document.js').AvenxDocument} document
+   * @returns {import('vscode-languageserver/node').Diagnostic[]}
+   */
+  current(document) {
+    return document.kind === 'config' ? [] : this._diagnosticsFor(document);
+  }
+
+  /**
    * @param {import('../documents/document.js').AvenxDocument} document
    * @returns {import('vscode-languageserver/node').Diagnostic[]}
    */

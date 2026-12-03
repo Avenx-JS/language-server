@@ -1,6 +1,7 @@
 import { completionFeature } from './completion.js';
 import { diagnosticsFeature } from './diagnostics.js';
 import { documentsFeature } from './documents.js';
+import { hoverFeature } from './hover.js';
 import { projectsFeature } from './projects.js';
 import { settingsFeature } from './settings.js';
 
@@ -76,4 +77,5 @@ export const features = Object.freeze([
   settingsFeature,
   diagnosticsFeature,
   completionFeature,
+  hoverFeature,
 ]);

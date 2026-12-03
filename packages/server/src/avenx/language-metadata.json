@@ -266,5 +266,38 @@
     "$instanceId",
     "$logContext",
     "$compiled"
-  ]
+  ],
+  "docs": {
+    "$comment": "Doc pages per tag and attribute, relative to base. Events and data-ax-* directives without an entry of their own get events / directives. html-data references (when an avenx-core ships them) win.",
+    "base": "https://docs.avenx-js.com/",
+    "events": "core-concepts/events/",
+    "directives": "core-concepts/templates/",
+    "pages": {
+      "state": "core-concepts/components/",
+      "computed": "core-concepts/computed/",
+      "action": "core-concepts/components/",
+      "resource": "core-concepts/resources/",
+      "contract": "core-concepts/compiler-contracts/",
+      "@if": "core-concepts/templates/",
+      "@elseif": "core-concepts/templates/",
+      "@elif": "core-concepts/templates/",
+      "@else": "core-concepts/templates/",
+      "@for": "core-concepts/templates/",
+      "@empty": "core-concepts/templates/",
+      "@defer": "core-concepts/defer/",
+      "@placeholder": "core-concepts/defer/",
+      "@loading": "core-concepts/defer/",
+      "@suspense": "core-concepts/resources/",
+      "@errorBoundary": "core-concepts/resources/",
+      "@fallback": "core-concepts/resources/",
+      "@deadlock": "core-concepts/deadlock/",
+      "@css": "core-concepts/styling/",
+      "@global": "core-concepts/styling/",
+      "slot": "core-concepts/components/",
+      "data-ax-ref": "core-concepts/directives/",
+      "data-ax-validate": "core-concepts/form-validation/",
+      "data-ax-transition": "core-concepts/transitions/",
+      "VirtualList": "api-reference/virtuallist/"
+    }
+  }
 }

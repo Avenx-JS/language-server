@@ -128,6 +128,32 @@ Tags, attributes, lifecycle actions and helpers come from the project's avenx-co
 Typing the `>` of `<@if …>`, `<@for …>`, `<action …>` and the other tags with a body adds the closing tag when the
 document lacks one (`textDocument/onTypeFormatting`). VS Code applies it only with `editor.formatOnType` on.
 
+### Hover
+
+In `.component.js` and `.page.js` files:
+
+- Declaration tags, template blocks (`<@if>`, `</@if>` too), events and `data-ax-*` directives: their description and
+  a link to their page on docs.avenx-js.com.
+- A name in an expression (and after `state.` / `this.` / `$refs.` in action bodies):
+  - a state key: its type and initial value, `count: number = 0`. The type is how the compiler coerces the value
+    (avenx-core's `readStateValue`), or the `@type` of a JSDoc comment before the key in `<state>`, whose description
+    is shown too;
+  - a computed value: its expression;
+  - an action: its signature (`greet(...args)` when the body reads `args`) and first lines;
+  - a resource: its handler (or body) and `pollInterval`;
+  - loop variables and refs.
+- A child component tag: its file, its state and the props it reads; for built-ins, their documentation page.
+- The block name of `@css name` / `<@css name />`: the block's rules from the companion stylesheet.
+
+In every Avenx file, a diagnostic code (`AVX_W29`, also in comments) shows its `avenx explain` entry: summary, common
+causes, how to fix it and its documentation. Hovering a diagnostic adds the entry of its code to whatever else is
+shown. The catalogue is loaded from the project's avenx-core on its own, without the compiler.
+
+Hovers are Markdown, or plain text when the client's `hover.contentFormat` prefers it.
+
+The documentation pages come from the html-data `references` where an avenx-core ships them, else from the `docs`
+list in [`src/avenx/language-metadata.json`](src/avenx/language-metadata.json).
+
 ## Adding a feature
 
 Features are registered in [`src/features/index.js`](src/features/index.js). The `initialize` capabilities are built

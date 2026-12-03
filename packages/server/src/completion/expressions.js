@@ -21,7 +21,7 @@ const BINDING_DIRECTIVES = new Set(['data-ax-bind', 'data-ax-model']);
  * Directives the issue requires that older html-data lacks (1.0.0-rc.1 and
  * main, 2026-12, have no `data-ax-ref`).
  */
-const EXTRA_ATTRIBUTES = [
+export const EXTRA_ATTRIBUTES = [
   {
     name: 'data-ax-ref',
     description: 'Names the element; actions reach it as `$refs.<name>`. The value is a name, not an expression.',

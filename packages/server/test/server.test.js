@@ -54,6 +54,7 @@ describe('initialize', () => {
       'settings',
       'diagnostics',
       'completion',
+      'hover',
     ]);
     const { capabilities } = await start().initialize();
     expect(capabilities).toEqual({
@@ -61,6 +62,7 @@ describe('initialize', () => {
       workspace: { workspaceFolders: { supported: true, changeNotifications: true } },
       completionProvider: { triggerCharacters: ['<', '@', ' ', '"', '.', '$'] },
       documentOnTypeFormattingProvider: { firstTriggerCharacter: '>' },
+      hoverProvider: true,
     });
   });
 
