@@ -153,6 +153,7 @@ export class DiagnosticsService {
     if (project && !this._openDocumentsOf(project).length) {
       const key = pathKey(project.root);
       this._projectTimers.cancel(key);
+      this._projectChecks.cancel(key);
       this._projectResults.delete(key);
     }
   }
@@ -162,6 +163,7 @@ export class DiagnosticsService {
     const key = pathKey(project.root);
     if (reason === 'removed') {
       this._projectTimers.cancel(key);
+      this._projectChecks.cancel(key);
       this._projectResults.delete(key);
       for (const [unitKey, { unit }] of this._unitResults) {
         if (unit.project === project) {
@@ -414,7 +416,10 @@ export class DiagnosticsService {
     }
     const open = this._openByPath();
     let records = [];
-    if (enable) {
+    if (!enable) {
+      // A check started before diagnostics were turned off must not bring them back.
+      this._projectChecks.cancel(pathKey(project.root));
+    } else {
       const started = performance.now();
       records = await this._projectChecks.run({
         key: pathKey(project.root),

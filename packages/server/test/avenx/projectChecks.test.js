@@ -78,6 +78,26 @@ describe('ProjectChecks', () => {
     expect(order).toEqual(['a1', 'b1', 'a3']);
   });
 
+  it('drops the running and the queued check of a cancelled project', async () => {
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    const fake = fakeCore((options) => [{ code: options.root }]);
+    const blocking = { dir: fake.dir, checker: async () => (await gate, { checkProject: fake.checkProject }) };
+    checks = new ProjectChecks({ useWorker: false });
+
+    const running = checks.run({ key: 'a', core: blocking, root: 'a1', config: {}, overlay: new Map() });
+    const queued = checks.run({ key: 'b', core: fake, root: 'b1', config: {}, overlay: new Map() });
+    const kept = checks.run({ key: 'c', core: fake, root: 'c1', config: {}, overlay: new Map() });
+    checks.cancel('a');
+    checks.cancel('b');
+    release();
+
+    expect(await running).toBeNull();
+    expect(await queued).toBeNull();
+    expect(await kept).toEqual([{ code: 'c1' }]);
+    expect(fake.checkProject).toHaveBeenCalledTimes(2); // a1 ran, its result is dropped; b1 never ran
+  });
+
   it('checks on the main thread when the worker cannot load avenx-core', async () => {
     const warn = vi.fn();
     const fake = fakeCore(() => [{ code: 'AVX_W01' }]);

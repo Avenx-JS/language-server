@@ -377,7 +377,9 @@ describe('editor settings', () => {
     avenxSettings = { diagnostics: { debounceMs: 3000 } };
     const c = await start(CONFIGURATION);
     await open(CARD, CLEAN);
-    await waitFor(() => latest(CARD), TIMEOUT);
+    // The project check runs in a worker and publishes when it is done: wait
+    // for it, or its publication (with the current version) looks like the unit check's.
+    await waitFor(() => latest(CARD) && c.diagnostics.stats.projectChecks > 0, TIMEOUT);
 
     await change(CARD, 2, UNDECLARED);
     await new Promise((resolve) => setTimeout(resolve, 500));

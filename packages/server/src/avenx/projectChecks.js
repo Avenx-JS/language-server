@@ -65,6 +65,22 @@ export class ProjectChecks {
     });
   }
 
+  /**
+   * Drops the checks of a project: a queued one does not run, a running one's
+   * result is dropped. Both resolve with null.
+   * @param {string} key
+   */
+  cancel(key) {
+    this._latest.set(key, this._nextId++);
+    this._queue = this._queue.filter((entry) => {
+      if (entry.job.key === key) {
+        entry.resolve(null);
+        return false;
+      }
+      return true;
+    });
+  }
+
   /** Stops the worker; pending jobs resolve with null. */
   dispose() {
     this._disposed = true;
