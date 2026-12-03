@@ -140,18 +140,29 @@ export class Checker {
    * @param {Map<string, string>} options.overlay pathKey → text of open documents.
    * @param {string} options.filePath The `.component.js` / `.page.js` file.
    * @param {'component' | 'page'} options.kind
+   * @param {Iterable<string>} [options.componentNames] The registered component and page names, when the
+   *   caller knows them: saves walking `src/components` and `src/pages` on every check.
    * @returns {CheckRecord[]}
    */
-  checkUnit({ root, config, overlay, filePath, kind }) {
+  checkUnit({ root, config, overlay, filePath, kind, componentNames }) {
     return this._run({ root, config, overlay, dir: dirname(filePath) }, (compiler, phase) => {
       // The preparation analyze() does before compiling units. Its own
       // diagnostics are about other files and are dropped by the caller.
       compiler.styleProcessor?.reset?.();
       compiler.componentParser.expressionGaps = [];
       compiler.beginModel?.();
+      // processBridges reads every component and page to check their bridge
+      // imports: hundreds of files per keystroke. Only this unit's own
+      // findings are kept, so only its imports need checking. Another file's
+      // broken import no longer empties the bridges of this one either.
+      compiler.findBridgeConsumerFiles = () => [filePath];
       const bridges = phase(() => compiler.processBridges());
       compiler.componentParser.setBridges(bridges?.bridges ?? new Map());
-      phase(() => compiler.collectComponentNames());
+      if (componentNames && typeof compiler.componentParser.setComponentNames === 'function') {
+        compiler.componentParser.setComponentNames(new Set(componentNames));
+      } else {
+        phase(() => compiler.collectComponentNames());
+      }
       phase(() => compiler.componentParser.setRouteParams(compiler.collectRouteParams()));
       compiler.componentParser.setIncrementalSession?.(null);
       phase(() => compiler.componentParser.parse(filePath, kind));

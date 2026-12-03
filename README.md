@@ -48,6 +48,8 @@ npm test               # run all tests (Vitest)
 npm run test:coverage  # tests + coverage thresholds
 npm run lint           # ESLint
 npm run format         # Prettier
+npm run bench          # performance budgets (see benches/README.md)
+npm run test:fuzz      # fuzz test; FUZZ_RUNS=2000 for a nightly-sized run
 ```
 
 ## Contributing

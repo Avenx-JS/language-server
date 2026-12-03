@@ -13,9 +13,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:fuzz": "vitest run fuzz",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "bench": "node benches/run.js"
   },
   "author": "Avenx Team",
   "license": "MIT",
@@ -31,6 +33,7 @@
     "@vitest/coverage-v8": "^3.2.4",
     "eslint": "^10.5.0",
     "eslint-plugin-jsdoc": "^65.5.3",
+    "fast-check": "^4.11.0",
     "prettier": "^3.8.4",
     "typescript": "~6.0.3",
     "vitest": "^3.2.4"

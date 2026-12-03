@@ -1,8 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { detectFileKind } from '../documents/fileKind.js';
 import { formatError } from '../logger.js';
 import { isInside, pathKey, pathToUri, uriToPath } from '../project/paths.js';
 import { Project } from '../project/project.js';
+import { ProjectChecks } from '../avenx/projectChecks.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 import { toDiagnostic } from './convert.js';
 import { Debouncer } from './debouncer.js';
@@ -30,6 +32,7 @@ const UNIT_KINDS = new Set(['component', 'page', 'componentCss', 'pageCss']);
  * - a unit check per open component / page, after every edit of the
  *   `.js` file or its stylesheet, debounced per unit;
  * - a project check (`avenx check` itself) on open, save and project changes,
+ *   in a worker thread (see `avenx/projectChecks.js`),
  *   debounced per project, for what only the whole application shows
  *   (Atlas, Rewind) and for files that are not units (bridges, guards, …).
  *
@@ -48,6 +51,7 @@ export class DiagnosticsService {
    *   Push mode; null when the client pulls.
    * @param {(() => void) | null} [options.refresh] Pull mode: asks the client to pull again.
    * @param {boolean} [options.relatedInformation] Whether the client shows `relatedInformation`.
+   * @param {ProjectChecks} [options.projectChecks] Runs whole-project checks; in a worker thread by default.
    * @param {import('../settings.js').SettingsStore | null} [options.settings] Whether diagnostics are on,
    *   their delay and which static checks run; the defaults without.
    */
@@ -60,7 +64,9 @@ export class DiagnosticsService {
     refresh = null,
     relatedInformation = false,
     settings = null,
+    projectChecks = new ProjectChecks({ logger }),
   }) {
+    this._projectChecks = projectChecks;
     this._documents = documents;
     this._projects = projects;
     this._logger = logger;
@@ -277,6 +283,7 @@ export class DiagnosticsService {
     this._disposed = true;
     this._unitTimers.dispose();
     this._projectTimers.dispose();
+    this._projectChecks.dispose();
   }
 
   // ---- checks ----
@@ -335,6 +342,7 @@ export class DiagnosticsService {
         overlay: this._overlay(open),
         filePath: unit.jsPath,
         kind: unit.kind,
+        componentNames: registeredNames(unit.project),
       });
       const text = open.get(unit.key)?.text ?? readText(unit.jsPath);
       if (text !== null) {
@@ -408,7 +416,16 @@ export class DiagnosticsService {
     let records = [];
     if (enable) {
       const started = performance.now();
-      records = checker.checkProject({ root: project.root, config: project.config, overlay: this._overlay(open) });
+      records = await this._projectChecks.run({
+        key: pathKey(project.root),
+        core: project.core,
+        root: project.root,
+        config: project.config,
+        overlay: this._overlay(open),
+      });
+      if (records === null || this._disposed || !this._projects.all().includes(project)) {
+        return; // superseded by a newer check, or the project is gone
+      }
       this.stats.projectChecks++;
       this._logger?.debug(`Checked project ${project.root} in ${Math.round(performance.now() - started)} ms.`);
     }
@@ -424,7 +441,8 @@ export class DiagnosticsService {
     this._projectResults.set(pathKey(project.root), { project, records: kept });
 
     if (this._publish) {
-      for (const document of this._openDocumentsOf(project, open)) {
+      // What is open now: the check ran in the worker meanwhile.
+      for (const document of this._openDocumentsOf(project)) {
         this._publishDocument(document);
       }
     } else {
@@ -600,6 +618,20 @@ export class DiagnosticsService {
   _isCurrentProject(project, path) {
     return this._projects.projectFor(pathToUri(path)) === project;
   }
+}
+
+/**
+ * The names `collectComponentNames` of the compiler finds, from the project's
+ * registry: components below `srcDir/components`, pages below `srcDir/pages`.
+ * @param {Project} project
+ * @returns {string[]}
+ */
+export function registeredNames(project) {
+  const components = join(project.srcPath, 'components');
+  return project.registry
+    .all()
+    .filter((entry) => entry.kind === 'page' || isInside(components, entry.jsPath))
+    .map((entry) => entry.name);
 }
 
 /**

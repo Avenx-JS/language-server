@@ -105,6 +105,52 @@ describe('Checker', () => {
   });
 });
 
+describe('unit checks of a larger project', () => {
+  let project;
+  const PAGE = 'src/pages/home.page.js';
+  const BRIDGE = "import cart from '../bridges/cart.bridge.js';\n";
+  const MISSING = "import gone from '../bridges/gone.bridge.js';\n";
+  const HOME = '<main><Card /></main>\n';
+
+  beforeAll(() => {
+    project = createFixture({
+      'avenx.config.json': {},
+      'src/bridges/cart.bridge.js':
+        "import { bridge } from 'avenx-core/runtime';\n\nexport default bridge({ state: { total: 0 } });\n",
+      'src/components/card.component.js': '<state a="1" />\n<p>{{ a }}</p>\n',
+      // Another component with a broken bridge import.
+      'src/components/broken.component.js': `${MISSING}<state a="1" />\n<p>{{ a }}</p>\n`,
+      [PAGE]: HOME,
+    });
+  });
+  afterAll(() => project.dispose());
+
+  const check = (relative, text, extra = {}) =>
+    checker.checkUnit({
+      root: project.root,
+      config: CONFIG,
+      overlay: new Map([[pathKey(project.path(relative)), text]]),
+      filePath: project.path(relative),
+      kind: relative.endsWith('.page.js') ? 'page' : 'component',
+      ...extra,
+    });
+  const messages = (records) => records.map((record) => record.message).join('\n');
+
+  it("reports the unit's own broken bridge import", () => {
+    expect(messages(check(PAGE, `${MISSING}${HOME}`))).toMatch(/gone\.bridge\.js/);
+  });
+
+  it("is not affected by another file's broken bridge import", () => {
+    expect(check(PAGE, `${BRIDGE}<main><Card />{{ cart.total }}</main>\n`)).toEqual([]);
+  });
+
+  it('takes the component names it is given instead of walking the project', () => {
+    expect(check(PAGE, HOME)).toEqual([]);
+    expect(check(PAGE, HOME, { componentNames: ['Card', 'Broken', 'Home'] })).toEqual([]);
+    expect(messages(check(PAGE, HOME, { componentNames: ['Home'] }))).toMatch(/Card/);
+  });
+});
+
 describe('withOverlay', () => {
   it('serves overlaid files and restores fs afterwards', () => {
     const path = fixture.path(CARD);

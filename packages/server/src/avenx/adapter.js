@@ -676,7 +676,7 @@ function normalizeAttributes(attributes) {
  * @param {string} dir
  * @returns {Promise<Checker>}
  */
-async function loadChecker(dir) {
+export async function loadChecker(dir) {
   const load = (path) => import(pathToFileURL(join(dir, ...path.split('/'))).href);
   const compiler = await importEntry(dir, 'avenx-core');
   const modules = { AvenxCompiler: compiler.default ?? compiler.AvenxCompiler };

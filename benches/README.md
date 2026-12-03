@@ -1,0 +1,44 @@
+# Benchmarks
+
+Measures the performance budgets of NFR-2 (#24) against the real server: the
+binary is started over stdio, as an editor starts it, on a generated project
+of 200 components plus one 300-line component.
+
+```bash
+npm run bench                                   # all benchmarks, table on stdout
+npm run bench -- --only completion              # one (repeatable)
+npm run bench -- --json results.json --markdown report.md
+```
+
+| Benchmark   | Budget   | Statistic                    | What is measured                                                                |
+| ----------- | -------- | ---------------------------- | ------------------------------------------------------------------------------- |
+| diagnostics | < 200 ms | median of 20 edits           | `didChange` of the 300-line component to its `publishDiagnostics` (no debounce) |
+| completion  | < 50 ms  | p95 of all `{{ }}` positions | `textDocument/completion` in the 300-line component                             |
+| startup     | < 1 s    | median of 5 starts           | Process start to the first diagnostics of the opened component                  |
+| memory      | < 5 MB   | growth                       | Heap after 1000 edits minus heap after 100 (with `--expose-gc`)                 |
+
+The run fails (exit code 1) when a measurement exceeds its budget by more than
+20 %, the tolerance for a noisy CI runner. Budgets and tolerance are in
+[`budgets.js`](budgets.js).
+
+## In CI
+
+The `bench` job of [`ci.yml`](../.github/workflows/ci.yml) runs the suite on
+every push and pull request, on Node 22 / ubuntu-latest. Its job summary shows
+the table, and the `bench-results` artifact keeps the JSON (environment,
+samples, ratio to budget) for 90 days, so results can be compared across runs.
+
+## Files
+
+- [`run.js`](run.js): the runner and the gate.
+- [`memory.js`](memory.js): the memory benchmark, in its own process so it can
+  measure the heap of an in-process server.
+- [`support/project.js`](support/project.js): the generated projects (also used
+  by the fuzz test).
+- [`support/client.js`](support/client.js): a minimal LSP client that starts
+  the server binary.
+
+The fuzz test is not here: it is
+[`packages/server/test/fuzz/edits.fuzz.test.js`](../packages/server/test/fuzz/edits.fuzz.test.js),
+a few cases with every test run and 2000 nightly
+([`fuzz-nightly.yml`](../.github/workflows/fuzz-nightly.yml)).

@@ -145,6 +145,29 @@ avenx-js checkout:
 AVENX_JS_DIR=../avenx-js npx vitest run parity
 ```
 
+### Performance
+
+Budgets (NFR-2): diagnostics of a 300-line component in < 200 ms, completion in < 50 ms (p95), first diagnostics
+< 1 s after the start on a 200-component project, and no memory growth per edit. The [benchmarks](../../benches)
+measure them in CI and fail beyond +20 %.
+
+- **What runs where.** The check of the component you type in runs on the main thread and takes tens of
+  milliseconds. The whole-project check (`avenx check`, which compiles every file) runs in a worker thread
+  ([`src/avenx/projectChecks.js`](src/avenx/projectChecks.js)), so requests and unit checks are answered while it
+  runs. A project check superseded by a newer one of the same project is dropped, queued or running. If the worker
+  cannot be started or cannot load avenx-core, project checks fall back to the main thread.
+- **Less work per keystroke.** A unit check checks the bridge imports of its own file only (avenx-core's
+  `processBridges` otherwise reads every component and page) and takes the registered component names from the
+  server's component registry instead of walking `src/components` and `src/pages`. The parity test above confirms
+  the findings stay those of `avenx check`.
+- **Caches.** Regions and parse results are cached per document version; an old version's are released with it.
+- **Outdated requests.** A request the client cancels (`$/cancelRequest`) is answered with `RequestCancelled`, and
+  a `textDocument/*` request whose document changed while it ran with `ContentModified`, so no result for an old
+  version is sent. Pulled diagnostics and formatting are excepted: they are answered for the current text.
+- **Fuzzing.** Random edits of real components (a fast-check property test,
+  [`test/fuzz/edits.fuzz.test.js`](test/fuzz/edits.fuzz.test.js)) must never crash the server or fail a request with
+  an internal error. It runs a few cases with every test run and 2000 nightly.
+
 ### Completion
 
 In `.component.js` and `.page.js` files:

@@ -7,3 +7,4 @@ package-lock.json
 packages/server/src/avenx/avenx.config.schema.json
 # Avenx component sources (markup, not JavaScript), kept as written.
 packages/server/test/regions/fixtures/
+packages/server/test/fuzz/corpus/

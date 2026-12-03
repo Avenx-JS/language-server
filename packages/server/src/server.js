@@ -66,7 +66,11 @@ export function createServer(connection, { features = defaultFeatures } = {}) {
           initializationOptions,
           workspaceFolders,
           settings: new SettingsStore({ connection, clientCapabilities, workspaceFolders, logger }),
-          onRequest: (type, handler) => connection.onRequest(type, guardRequest(type, handler, { logger, isShutdown })),
+          onRequest: (type, handler) =>
+            connection.onRequest(
+              type,
+              guardRequest(type, handler, { logger, isShutdown, versionOf: (uri) => documents.get(uri)?.version }),
+            ),
           onNotification: (type, handler) =>
             connection.onNotification(type, guardNotification(type, handler, { logger })),
         };

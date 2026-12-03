@@ -16,6 +16,7 @@ export default [
       '**/*.vsix',
       // Avenx component sources (markup, not JavaScript).
       'packages/server/test/regions/fixtures/',
+      'packages/server/test/fuzz/corpus/',
     ],
   },
 

@@ -76,12 +76,48 @@ jobs:
       - name: Check formatting
         run: npm run format:check
 
+  # Performance budgets of NFR-2 (#24) against the real server: fails when a
+  # budget is exceeded by more than 20 % (benches/budgets.js). The results are
+  # kept as an artifact per run and shown in the job summary.
+  bench:
+    name: Benchmarks (NFR-2 budgets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run benchmarks
+        run: npm run bench -- --json bench-results.json --markdown bench-report.md
+
+      - name: Add the results to the job summary
+        if: ${{ !cancelled() }}
+        run: if [ -f bench-report.md ]; then cat bench-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload benchmark results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: bench-results
+          path: bench-results.json
+          retention-days: 90
+
   # Single stable check to mark as required in branch protection, so the
   # rule does not need updating when the Node matrix changes.
   ci-ok:
     name: CI passed
     if: always()
-    needs: [test, lint]
+    needs: [test, lint, bench]
     runs-on: ubuntu-latest
     steps:
       - name: Check job results

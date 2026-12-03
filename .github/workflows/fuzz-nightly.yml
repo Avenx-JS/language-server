@@ -1,0 +1,50 @@
+name: Fuzz (nightly)
+
+# Random edits of real components against the whole server (#24): no crash,
+# no request answered with an internal error. A few cases also run with the
+# unit tests on every push; the nightly run goes much further. Off the
+# pull-request path so it does not slow every PR down.
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      num_runs:
+        description: 'Number of fuzz cases'
+        required: false
+        default: '2000'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: Fuzz (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [18, 20, 22]
+
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # On failure the log shows the fast-check seed and path; rerun them
+      # locally with FUZZ_SEED=<seed> FUZZ_PATH=<path> npm run test:fuzz.
+      - name: Run the fuzz test
+        run: npm run test:fuzz
+        env:
+          FUZZ_RUNS: ${{ inputs.num_runs || '2000' }}
