@@ -7,6 +7,7 @@ import {
   ShutdownRequest,
 } from 'vscode-languageserver/node';
 import { features as registeredFeatures } from '../src/features/index.js';
+import { LEGEND } from '../src/highlighting/tokens.js';
 import { resolveWorkspaceFolders, SERVER_NAME } from '../src/server.js';
 import { version } from '../src/version.js';
 import { startInProcess, waitFor } from './helpers/lsp.js';
@@ -58,6 +59,7 @@ describe('initialize', () => {
       'navigation',
       'rename',
       'outline',
+      'semanticTokens',
     ]);
     const { capabilities } = await start().initialize();
     expect(capabilities).toEqual({
@@ -80,6 +82,7 @@ describe('initialize', () => {
       workspaceSymbolProvider: true,
       foldingRangeProvider: true,
       selectionRangeProvider: true,
+      semanticTokensProvider: { legend: LEGEND, full: { delta: true }, range: true },
     });
   });
 

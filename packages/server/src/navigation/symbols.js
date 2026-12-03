@@ -150,7 +150,7 @@ function declarationSymbolAt(map, hit, offset, lifecycleHooks) {
  * @param {import('../completion/symbols.js').ComponentSymbols} symbols
  * @returns {{ kind: SymbolKind, loop?: import('../regions/model.js').Element } | null}
  */
-function resolveName(map, name, owner, regionType, offset, symbols) {
+export function resolveName(map, name, owner, regionType, offset, symbols) {
   const has = (list) => list.some((symbol) => symbol.name === name);
   if (owner === undefined || (owner === null && regionType === 'actionBody')) {
     return null;

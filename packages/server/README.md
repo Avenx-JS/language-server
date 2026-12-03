@@ -216,6 +216,33 @@ elements and blocks (each `<@if>` arm on its own), long self-closing tags, comme
 stylesheet. The closing tag stays visible. Expand selection steps from the word to the expression, the attribute, the
 open tag, each enclosing element, the region and the document.
 
+### Semantic tokens
+
+`textDocument/semanticTokens/full`, `…/full/delta` and `…/range` add what the TextMate grammar (`source.avenx`)
+cannot know: which name is a state key, which an action. Names resolve as for completion and navigation; an unknown
+name, a `$refs` entry or JavaScript's own names get no token. Legend:
+
+| Token type     | Marks                                                    | Super type  | TextMate scope (extension)                        |
+| -------------- | -------------------------------------------------------- | ----------- | ------------------------------------------------- |
+| `stateKey`     | a key of `<state>` and its uses (`count`, `state.count`) | `property`  | `variable.other.property.state.avenx`             |
+| `computed`     | a computed value                                         | `property`  | `variable.other.constant.property.computed.avenx` |
+| `action`       | an action (`reset`, `this.reset`)                        | `method`    | `entity.name.function.action.avenx`               |
+| `resource`     | a resource                                               | `property`  | `variable.other.property.resource.avenx`          |
+| `loopVariable` | the variable of a `<@for>`                               | `parameter` | `variable.parameter.loop.avenx`                   |
+| `component`    | a component tag (`<UserCard>`)                           | `class`     | `support.class.component.avenx`                   |
+| `controlFlow`  | `@if`, `@for`, `@else`, … and `in` / `of` in a loop      | `keyword`   | `keyword.control.compiler.avenx`                  |
+| `styleBlock`   | a block of the stylesheet (`@css title`, `title { … }`)  | `class`     | `entity.other.attribute-name.class.css.avenx`     |
+| `directive`    | the `@css` attribute and element, `data-ax-*` attributes | `decorator` | `entity.other.attribute-name.data.avenx`          |
+
+| Modifier         | Marks                                                                    |
+| ---------------- | ------------------------------------------------------------------------ |
+| `declaration`    | where the name is declared (`<state>` key, `name="…"`, the loop binding) |
+| `readonly`       | every computed value                                                     |
+| `defaultLibrary` | a built-in component (`<VirtualList>`)                                   |
+
+Event attributes (`@click`) stay with the grammar. The VS Code extension maps the types to the scopes above through
+`semanticTokenScopes`, so themes that only know TextMate scopes color them as well.
+
 ## Adding a feature
 
 Features are registered in [`src/features/index.js`](src/features/index.js). The `initialize` capabilities are built
