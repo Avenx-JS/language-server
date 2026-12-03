@@ -9,7 +9,7 @@ const FORMATTED_KINDS = new Set(['component', 'page', 'componentCss', 'pageCss']
  * Document formatting, as `avenx format` does it (Prettier with avenx-core's
  * plugin), so format-on-save works. No range formatting: the plugin's parsers
  * do not support ranges. A file that cannot be formatted gets a window
- * message and no edit.
+ * message and no edit. With `avenx.format.enable` off, no file is formatted.
  * @type {import('./index.js').Feature}
  */
 export const formattingFeature = {
@@ -17,7 +17,7 @@ export const formattingFeature = {
 
   capabilities: () => ({ documentFormattingProvider: true }),
 
-  register({ connection, logger, documents, projects, cores, initializationOptions, onRequest }) {
+  register({ connection, logger, documents, projects, cores, settings, initializationOptions, onRequest }) {
     const trusted = initializationOptions.useWorkspaceAvenxCore !== false;
 
     /** @param {string} message */
@@ -26,7 +26,7 @@ export const formattingFeature = {
 
     onRequest(DocumentFormattingRequest.type, async ({ textDocument }) => {
       const document = documents.get(textDocument.uri);
-      if (!document || !FORMATTED_KINDS.has(document.kind)) {
+      if (!document || !FORMATTED_KINDS.has(document.kind) || !(await settings.get(document.uri)).format.enable) {
         return null;
       }
       const filePath = uriToPath(document.uri);

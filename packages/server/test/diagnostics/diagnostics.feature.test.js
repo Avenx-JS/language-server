@@ -325,6 +325,71 @@ describe('static checks of avenx-core/tooling', () => {
   });
 });
 
+describe('editor settings', () => {
+  const CONFIGURATION = { workspace: { configuration: true } };
+  const settingsChanged = () =>
+    session.client.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
+
+  it('turns all diagnostics off and on with avenx.diagnostics.enable, without restart', async () => {
+    const c = await start(CONFIGURATION);
+    await open(CARD, UNDECLARED);
+    await waitFor(() => codes(CARD)?.includes('AVX_W03'), TIMEOUT);
+
+    avenxSettings = { diagnostics: { enable: false } };
+    await settingsChanged();
+    await waitFor(() => latest(CARD).diagnostics.length === 0, TIMEOUT);
+
+    // Off: edits and saves run no checks.
+    const before = { ...c.diagnostics.stats };
+    await change(CARD, 2, UNDECLARED.replace('missing', 'other'));
+    await session.client.sendNotification(DidSaveTextDocumentNotification.type, {
+      textDocument: { uri: fixture.uri(CARD) },
+    });
+    await waitFor(() => latest(CARD).version === 2, TIMEOUT);
+    expect(latest(CARD).diagnostics).toEqual([]);
+    expect(c.diagnostics.stats).toEqual(before);
+
+    avenxSettings = { diagnostics: { enable: true } };
+    await settingsChanged();
+    await waitFor(() => codes(CARD)?.includes('AVX_W03'), TIMEOUT);
+  });
+
+  it('starts with diagnostics off when the setting says so', async () => {
+    avenxSettings = { diagnostics: { enable: false } };
+    const c = await start(CONFIGURATION);
+    await open(CARD, UNDECLARED);
+    await waitFor(() => latest(CARD), TIMEOUT);
+    expect(latest(CARD).diagnostics).toEqual([]);
+    expect(c.diagnostics.stats).toEqual({ unitChecks: 0, projectChecks: 0 });
+  });
+
+  it('pulls nothing while diagnostics are off', async () => {
+    avenxSettings = { diagnostics: { enable: false } };
+    await start({ ...CONFIGURATION, textDocument: { diagnostic: {} } });
+    await open(CARD, UNDECLARED);
+    const report = await session.client.sendRequest(DocumentDiagnosticRequest.type, {
+      textDocument: { uri: fixture.uri(CARD) },
+    });
+    expect(report.items).toEqual([]);
+  });
+
+  it('waits avenx.diagnostics.debounceMs after an edit, and takes a new value without restart', async () => {
+    avenxSettings = { diagnostics: { debounceMs: 3000 } };
+    const c = await start(CONFIGURATION);
+    await open(CARD, CLEAN);
+    await waitFor(() => latest(CARD), TIMEOUT);
+
+    await change(CARD, 2, UNDECLARED);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(latest(CARD).version).toBe(1); // still waiting
+
+    avenxSettings = { diagnostics: { debounceMs: 0 } };
+    await settingsChanged();
+    await waitFor(() => codes(CARD)?.includes('AVX_W03'), 2000);
+    expect(c.diagnostics.debounceMs).toBeNull();
+  });
+});
+
 describe('cross-file checks of a component and its stylesheet', () => {
   const TEMPLATE =
     '<state a="1" />\n<div @css box>\n  <p @css title>{{ a }}</p>\n  <VirtualList></VirtualList>\n</div>\n';

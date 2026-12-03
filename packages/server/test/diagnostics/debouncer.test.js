@@ -19,6 +19,14 @@ describe('Debouncer', () => {
     expect(task).toHaveBeenCalledTimes(1);
   });
 
+  it('takes the delay of a schedule call over the default', async () => {
+    const debouncer = new Debouncer(() => 1000);
+    const task = vi.fn();
+    debouncer.schedule('a', task, 20);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(task).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps keys apart and runs the latest task', async () => {
     const debouncer = new Debouncer(() => 10);
     const calls = [];

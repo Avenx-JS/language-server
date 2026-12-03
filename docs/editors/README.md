@@ -69,13 +69,19 @@ Set `useWorkspaceAvenxCore: false` for projects you do not trust; the server the
 
 **Settings** (section `avenx`, read with `workspace/configuration` or taken from `workspace/didChangeConfiguration`):
 
-| Setting                                | Default | Check                                   |
-| -------------------------------------- | ------- | --------------------------------------- |
-| `avenx.diagnostics.accessibility`      | `true`  | Accessibility findings (`AVX_W65`…`75`) |
-| `avenx.diagnostics.componentTagNaming` | `true`  | Component tag casing                    |
+| Setting                                | Default | Purpose                                        |
+| -------------------------------------- | ------- | ---------------------------------------------- |
+| `avenx.diagnostics.enable`             | `true`  | All diagnostics on or off                      |
+| `avenx.diagnostics.debounceMs`         | `150`   | Delay between the last edit and the check (ms) |
+| `avenx.diagnostics.accessibility`      | `true`  | Accessibility findings (`AVX_W65`…`75`)        |
+| `avenx.diagnostics.componentTagNaming` | `true`  | Component tag casing                           |
+| `avenx.completion.snippets`            | `true`  | Completions with tab stops (off: plain text)   |
+| `avenx.format.enable`                  | `true`  | Formatting                                     |
 
-All other settings have defaults; an editor that sends none works as well. See the
-[server README](../../packages/server/README.md) for every feature and setting.
+Send them nested, as in the guides: `{ "avenx": { "diagnostics": { "enable": false } } }`. Missing values take the
+defaults; an editor that sends none works as well. Changes apply without a restart. The VS Code setting
+`avenx.coreResolution` corresponds to `useWorkspaceAvenxCore` above (`bundled` → `false`). See the
+[server README](../../packages/server/README.md#settings) for details.
 
 ## Syntax highlighting
 

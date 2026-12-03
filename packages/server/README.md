@@ -65,12 +65,39 @@ All calls into `avenx-core` go through [`src/avenx/adapter.js`](src/avenx/adapte
 Log messages are sent as `window/logMessage`. Per-request traces are sent as `$/logTrace` and follow the client's
 trace setting (`initialize.trace` and `$/setTrace`).
 
+### Settings
+
+Editor settings, section `avenx`. The server reads them per workspace folder with `workspace/configuration`
+(`scopeUri` = the folder of the file), or takes them from `workspace/didChangeConfiguration` when the client cannot be
+asked. A change applies without a restart. A missing value, or one of the wrong type, takes the default, so a client
+that sends nothing gets the defaults.
+
+| Setting                                | Default       | Purpose                                                                                    |
+| -------------------------------------- | ------------- | ------------------------------------------------------------------------------------------ |
+| `avenx.diagnostics.enable`             | `true`        | All diagnostics of the server. Off: nothing is checked, and what was shown is removed      |
+| `avenx.diagnostics.debounceMs`         | `150`         | Milliseconds between the last edit and the check (≥ 0)                                     |
+| `avenx.diagnostics.accessibility`      | `true`        | Accessibility checks (see [Diagnostics](#diagnostics))                                     |
+| `avenx.diagnostics.componentTagNaming` | `true`        | Component tag casing check (see [Diagnostics](#diagnostics))                               |
+| `avenx.completion.snippets`            | `true`        | Completions with tab stops and placeholders. Off: the same items, inserted as plain text   |
+| `avenx.format.enable`                  | `true`        | `textDocument/formatting`. Off: formatting requests return no edit                         |
+| `avenx.coreResolution`                 | `"workspace"` | `workspace` or `bundled` avenx-core. Not read here: see below                              |
+| `avenx.trace.server`                   | `"off"`       | `off`, `messages`, `verbose`. Handled by the client (`$/setTrace`), not read by the server |
+
+- **`avenx.coreResolution`** decides which avenx-core loads the projects, so it cannot change while the server runs.
+  The client sends it as `initializationOptions.useWorkspaceAvenxCore` (`bundled` → `false`) and restarts the server
+  when it changes. In an untrusted workspace the client always sends `false`.
+- **Renamed settings.** The VS Code extension still accepts `avenx.enableDiagnostics` and `avenx.diagnosticDelay`
+  (deprecated, removed in its next major version). It resolves each value as "new name if set in any scope, else old
+  name, else default" and answers `workspace/configuration` with the new names. The server knows only the new names.
+- **Project rules** such as warning severities belong in `avenx.config.json` (`warnings`), not in editor settings, so
+  that the CLI, CI and every editor report the same.
+
 ### Diagnostics
 
 The server reports what `avenx check` reports, for the text in the editor, including unsaved changes:
 
 - While you type, it re-checks the edited component or page and its stylesheet. Checks are debounced: by default
-  150 ms after the last edit, configurable through `avenx.diagnostics.debounceMs` (#23).
+  150 ms after the last edit, configurable through `avenx.diagnostics.debounceMs` (see [Settings](#settings)).
 - On open, on save and when the project changes, it runs the whole `avenx check`. Some findings only show up for the
   whole application (Atlas, Rewind), and other files such as bridges and guards are covered there.
 - The `warnings` overrides in `avenx.config.json` apply. A warning set to `off` is not shown, one set to `error` is

@@ -18,9 +18,10 @@ export class Debouncer {
    * (Re)starts the timer for `key`; `task` replaces a task still waiting.
    * @param {string} key
    * @param {() => Promise<void> | void} task
+   * @param {number} [delay] This call's delay in ms; the constructor's when omitted.
    * @returns {Promise<void>} Resolves after the task ran (or was cancelled).
    */
-  schedule(key, task) {
+  schedule(key, task, delay = this._delay()) {
     let entry = this._pending.get(key);
     if (entry) {
       clearTimeout(entry.timer);
@@ -31,7 +32,7 @@ export class Debouncer {
       entry = { timer: null, task, done, resolve };
       this._pending.set(key, entry);
     }
-    entry.timer = setTimeout(() => this._fire(key), Math.max(0, this._delay()));
+    entry.timer = setTimeout(() => this._fire(key), Math.max(0, delay));
     return entry.done;
   }
 

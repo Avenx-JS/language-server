@@ -1,10 +1,17 @@
 // The formatting feature over a real LSP connection (in-process).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DidOpenTextDocumentNotification, DocumentFormattingRequest, MessageType } from 'vscode-languageserver/node';
+import {
+  ConfigurationRequest,
+  DidChangeConfigurationNotification,
+  DidOpenTextDocumentNotification,
+  DocumentFormattingRequest,
+  MessageType,
+} from 'vscode-languageserver/node';
 import { AvenxDocument } from '../../src/documents/document.js';
 import { documentsFeature } from '../../src/features/documents.js';
 import { formattingFeature } from '../../src/features/formatting.js';
 import { projectsFeature } from '../../src/features/projects.js';
+import { settingsFeature } from '../../src/features/settings.js';
 import { createFixture } from '../helpers/fixture.js';
 import { startInProcess, waitFor } from '../helpers/lsp.js';
 
@@ -24,10 +31,13 @@ afterEach(() => {
   fixture.dispose();
 });
 
-async function start() {
-  session = startInProcess({ features: [documentsFeature, projectsFeature, formattingFeature] });
+async function start(avenxSettings = null) {
+  session = startInProcess({ features: [documentsFeature, projectsFeature, settingsFeature, formattingFeature] });
+  if (avenxSettings) {
+    session.client.onRequest(ConfigurationRequest.type, ({ items }) => items.map(() => avenxSettings()));
+  }
   const result = await session.initialize({
-    capabilities: {},
+    capabilities: avenxSettings ? { workspace: { configuration: true } } : {},
     workspaceFolders: [{ uri: fixture.uri(''), name: 'p' }],
   });
   await waitFor(() => session.logs.some((l) => /Found \d+ Avenx project/.test(l.message)), 4000);
@@ -74,6 +84,18 @@ describe('formatting feature', () => {
     // Formatted already: nothing to do.
     await open(CSS_FILE, apply(CSS, edits));
     expect(await formatting(CSS_FILE)).toEqual([]);
+  });
+
+  it('formats nothing while avenx.format.enable is off, and again once it is on', async () => {
+    let enable = false;
+    await start(() => ({ format: { enable } }));
+    await open(CSS_FILE, CSS);
+    expect(await formatting(CSS_FILE)).toBeNull();
+
+    enable = true;
+    await session.client.sendNotification(DidChangeConfigurationNotification.type, { settings: null });
+    // The notification arrives before the request on the same connection.
+    expect((await formatting(CSS_FILE)).length).toBeGreaterThan(0);
   });
 
   it('reports a failure as a window message and edits nothing', async () => {

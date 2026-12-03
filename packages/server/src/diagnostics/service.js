@@ -10,7 +10,7 @@ import { lintFile } from './lint.js';
 import { placeUnitRecords } from './place.js';
 
 /** Default delay between the last edit and the check, in ms (`avenx.diagnostics.debounceMs`, #23). */
-export const DEFAULT_DEBOUNCE_MS = 150;
+export const DEFAULT_DEBOUNCE_MS = DEFAULT_SETTINGS.diagnostics.debounceMs;
 
 const UNIT_KINDS = new Set(['component', 'page', 'componentCss', 'pageCss']);
 
@@ -43,19 +43,19 @@ export class DiagnosticsService {
    * @param {import('../documents/store.js').DocumentStore} options.documents
    * @param {import('../project/model.js').ProjectModel} options.projects
    * @param {import('../logger.js').Logger} [options.logger]
-   * @param {number} [options.debounceMs]
+   * @param {number | null} [options.debounceMs] A fixed delay instead of `avenx.diagnostics.debounceMs`.
    * @param {((params: import('vscode-languageserver/node').PublishDiagnosticsParams) => void) | null} [options.publish]
    *   Push mode; null when the client pulls.
    * @param {(() => void) | null} [options.refresh] Pull mode: asks the client to pull again.
    * @param {boolean} [options.relatedInformation] Whether the client shows `relatedInformation`.
-   * @param {import('../settings.js').SettingsStore | null} [options.settings] Which static checks run;
-   *   all of them without.
+   * @param {import('../settings.js').SettingsStore | null} [options.settings] Whether diagnostics are on,
+   *   their delay and which static checks run; the defaults without.
    */
   constructor({
     documents,
     projects,
     logger,
-    debounceMs = DEFAULT_DEBOUNCE_MS,
+    debounceMs = null,
     publish = null,
     refresh = null,
     relatedInformation = false,
@@ -71,8 +71,8 @@ export class DiagnosticsService {
     settings?.onDidChange(() => this.settingsChanged());
     this.debounceMs = debounceMs;
     const onError = (error) => this._logger?.error(`Checking failed: ${formatError(error)}`);
-    this._unitTimers = new Debouncer(() => this.debounceMs, onError);
-    this._projectTimers = new Debouncer(() => this.debounceMs, onError);
+    this._unitTimers = new Debouncer(() => this._delay(), onError);
+    this._projectTimers = new Debouncer(() => this._delay(), onError);
     /** @type {Map<string, { unit: Unit, records: import('../avenx/check.js').CheckRecord[], stamp: string }>} */
     this._unitResults = new Map();
     /** @type {Map<string, { project: Project, records: import('../avenx/check.js').CheckRecord[] }>} */
@@ -85,20 +85,40 @@ export class DiagnosticsService {
     this.stats = { unitChecks: 0, projectChecks: 0 };
   }
 
-  /** @returns {number} */
+  /** @returns {number | null} The fixed delay, null when the setting decides. */
   get debounceMs() {
     return this._debounceMs;
   }
 
-  /** @param {number} value Negative or non-numeric values fall back to the default. */
+  /** @param {number | null} value A fixed delay; null, negative or non-numeric values use the setting. */
   set debounceMs(value) {
-    this._debounceMs = Number.isFinite(value) && value >= 0 ? value : DEFAULT_DEBOUNCE_MS;
+    this._debounceMs = Number.isFinite(value) && value >= 0 ? value : null;
+  }
+
+  /**
+   * The delay before checking a file: `avenx.diagnostics.debounceMs` of its
+   * workspace folder, unless a fixed one is set.
+   * @param {string} [uri]
+   * @returns {number}
+   */
+  _delay(uri) {
+    return this._debounceMs ?? this._settings?.peek(uri).diagnostics.debounceMs ?? DEFAULT_DEBOUNCE_MS;
+  }
+
+  /**
+   * @param {string} [uri]
+   * @returns {Promise<import('../settings.js').Settings['diagnostics']>}
+   */
+  async _settingsFor(uri) {
+    return this._settings ? (await this._settings.get(uri)).diagnostics : DEFAULT_SETTINGS.diagnostics;
   }
 
   // ---- events ----
 
   /** @param {import('../documents/document.js').AvenxDocument} document */
   documentOpened(document) {
+    // Read now, so the delay of the first edit is the folder's.
+    this._settings?.peek(document.uri);
     this._scheduleUnitOf(document.uri);
     this._scheduleProjectOf(document.uri);
   }
@@ -158,17 +178,24 @@ export class DiagnosticsService {
       this._scheduleUnitOf(document.uri);
     }
     if (openDocuments.length > 0) {
-      this._projectTimers.schedule(key, () => this._checkProject(project));
+      this._scheduleProject(project);
     }
   }
 
   /**
-   * The editor settings changed: check every open unit again, so a check
-   * turned off disappears and one turned on appears.
+   * The editor settings changed: check every open unit and project again, so
+   * a check turned off disappears and one turned on appears. The settings
+   * are read first, so the new delay applies.
    * @returns {Promise<void>}
    */
   async settingsChanged() {
-    const checks = this._documents.all().map((document) => this._scheduleUnitOf(document.uri));
+    const documents = this._documents.all();
+    await Promise.all(documents.map((document) => this._settings?.get(document.uri)));
+    const projects = new Set(documents.map((document) => this._projects.projectFor(document.uri)).filter(Boolean));
+    const checks = [
+      ...documents.map((document) => this._scheduleUnitOf(document.uri)),
+      ...[...projects].map((project) => this._scheduleProject(project)),
+    ];
     await Promise.all(checks);
     if (!this._publish) {
       this._refresh?.();
@@ -189,11 +216,11 @@ export class DiagnosticsService {
     const uri = pathToUri(path);
     const unit = this._unitFor(uri);
     if (unit && (open.has(unit.key) || open.has(pathKey(unit.cssPath)))) {
-      this._unitTimers.schedule(unit.key, () => this._checkUnit(unit));
+      this._unitTimers.schedule(unit.key, () => this._checkUnit(unit), this._delay(uri));
     }
     const project = this._projects.projectFor(uri);
     if (project && this._openDocumentsOf(project, open).length > 0) {
-      this._projectTimers.schedule(pathKey(project.root), () => this._checkProject(project));
+      this._scheduleProject(project);
     }
   }
 
@@ -260,7 +287,7 @@ export class DiagnosticsService {
    */
   _scheduleUnitOf(uri) {
     const unit = this._unitFor(uri);
-    return unit && this._unitTimers.schedule(unit.key, () => this._checkUnit(unit));
+    return unit && this._unitTimers.schedule(unit.key, () => this._checkUnit(unit), this._delay(uri));
   }
 
   /**
@@ -269,18 +296,25 @@ export class DiagnosticsService {
    */
   _scheduleProjectOf(uri) {
     const project = this._projects.projectFor(uri);
-    return project && this._projectTimers.schedule(pathKey(project.root), () => this._checkProject(project));
+    return project && this._scheduleProject(project);
+  }
+
+  /**
+   * @param {Project} project
+   * @returns {Promise<void>}
+   */
+  _scheduleProject(project) {
+    const uri = pathToUri(project.root);
+    return this._projectTimers.schedule(pathKey(project.root), () => this._checkProject(project), this._delay(uri));
   }
 
   /**
    * @param {Unit} unit
    */
   async _checkUnit(unit) {
-    const checker = await this._checkerFor(unit.project);
-    const settings = this._settings
-      ? (await this._settings.get(pathToUri(unit.jsPath))).diagnostics
-      : DEFAULT_SETTINGS.diagnostics;
-    if (!checker || this._disposed || !this._isCurrentProject(unit.project, unit.jsPath)) {
+    const settings = await this._settingsFor(pathToUri(unit.jsPath));
+    const checker = settings.enable ? await this._checkerFor(unit.project) : null;
+    if ((settings.enable && !checker) || this._disposed || !this._isCurrentProject(unit.project, unit.jsPath)) {
       return;
     }
     const open = this._openByPath();
@@ -288,6 +322,11 @@ export class DiagnosticsService {
       return; // closed while waiting
     }
     let records = [];
+    if (!settings.enable) {
+      // `avenx.diagnostics.enable` is off: an empty result, so what was shown goes away.
+      this._setUnitResult(unit, [], open);
+      return;
+    }
     if (open.has(unit.key) || existsSync(unit.jsPath)) {
       const started = performance.now();
       records = checker.checkUnit({
@@ -331,13 +370,23 @@ export class DiagnosticsService {
       jsText: open.get(unit.key)?.text ?? readText(unit.jsPath),
       cssText: hasCss ? (open.get(pathKey(unit.cssPath))?.text ?? readText(unit.cssPath)) : null,
     });
-    this._unitResults.set(unit.key, {
+    this._setUnitResult(
       unit,
-      records: records.filter((record) => files.has(pathKey(record.file))),
-      stamp: this._stamp(unit, open),
-    });
+      records.filter((record) => files.has(pathKey(record.file))),
+      open,
+    );
+  }
+
+  /**
+   * Keeps the result of a unit check and sends it (push mode).
+   * @param {Unit} unit
+   * @param {import('../avenx/check.js').CheckRecord[]} records
+   * @param {Map<string, import('../documents/document.js').AvenxDocument>} open
+   */
+  _setUnitResult(unit, records, open) {
+    this._unitResults.set(unit.key, { unit, records, stamp: this._stamp(unit, open) });
     if (this._publish) {
-      for (const key of files) {
+      for (const key of [unit.key, pathKey(unit.cssPath)]) {
         const document = open.get(key);
         if (document) {
           this._publishDocument(document);
@@ -350,15 +399,19 @@ export class DiagnosticsService {
    * @param {Project} project
    */
   async _checkProject(project) {
-    const checker = await this._checkerFor(project);
-    if (!checker || this._disposed || !this._projects.all().includes(project)) {
+    const { enable } = await this._settingsFor(pathToUri(project.root));
+    const checker = enable ? await this._checkerFor(project) : null;
+    if ((enable && !checker) || this._disposed || !this._projects.all().includes(project)) {
       return;
     }
     const open = this._openByPath();
-    const started = performance.now();
-    const records = checker.checkProject({ root: project.root, config: project.config, overlay: this._overlay(open) });
-    this.stats.projectChecks++;
-    this._logger?.debug(`Checked project ${project.root} in ${Math.round(performance.now() - started)} ms.`);
+    let records = [];
+    if (enable) {
+      const started = performance.now();
+      records = checker.checkProject({ root: project.root, config: project.config, overlay: this._overlay(open) });
+      this.stats.projectChecks++;
+      this._logger?.debug(`Checked project ${project.root} in ${Math.round(performance.now() - started)} ms.`);
+    }
 
     const kept = records.filter((record) => {
       if (!record.file) {

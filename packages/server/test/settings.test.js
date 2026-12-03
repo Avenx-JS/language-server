@@ -20,9 +20,39 @@ describe('resolveSettings', () => {
   it('fills in the defaults and ignores values of the wrong type', () => {
     expect(resolveSettings(undefined)).toEqual(DEFAULT_SETTINGS);
     expect(resolveSettings({ diagnostics: { accessibility: false, componentTagNaming: 'no' } })).toEqual({
-      diagnostics: { accessibility: false, componentTagNaming: true },
+      ...DEFAULT_SETTINGS,
+      diagnostics: { ...DEFAULT_SETTINGS.diagnostics, accessibility: false },
     });
     expect(resolveSettings({ diagnostics: [] })).toEqual(DEFAULT_SETTINGS);
+    expect(resolveSettings({ completion: 'off', format: null })).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('has the defaults of #23', () => {
+    expect(DEFAULT_SETTINGS).toEqual({
+      diagnostics: { enable: true, debounceMs: 150, accessibility: true, componentTagNaming: true },
+      completion: { snippets: true },
+      format: { enable: true },
+    });
+  });
+
+  it('reads every setting', () => {
+    const raw = {
+      diagnostics: { enable: false, debounceMs: 0, accessibility: false, componentTagNaming: false },
+      completion: { snippets: false },
+      format: { enable: false },
+    };
+    expect(resolveSettings(raw)).toEqual(raw);
+  });
+
+  it('takes the default delay for a negative, infinite or non-numeric one', () => {
+    for (const debounceMs of [-1, Infinity, NaN, '300', null]) {
+      expect(resolveSettings({ diagnostics: { debounceMs } }).diagnostics.debounceMs).toBe(150);
+    }
+    expect(resolveSettings({ diagnostics: { debounceMs: 1200 } }).diagnostics.debounceMs).toBe(1200);
+  });
+
+  it('knows only the new names: old ones are resolved by the client', () => {
+    expect(resolveSettings({ enableDiagnostics: false, diagnosticDelay: 500 })).toEqual(DEFAULT_SETTINGS);
   });
 });
 
@@ -68,6 +98,30 @@ describe('SettingsStore', () => {
     expect(await store.get('file:///x')).toEqual(DEFAULT_SETTINGS);
     store.changed({ avenx: { diagnostics: { componentTagNaming: false } } });
     expect((await store.get('file:///x')).diagnostics.componentTagNaming).toBe(false);
+  });
+
+  it('peeks at the settings last read, without waiting', async () => {
+    let debounceMs = 300;
+    const { connection, getConfiguration } = connectionAnswering(() => ({ diagnostics: { debounceMs } }));
+    const store = new SettingsStore({
+      connection,
+      clientCapabilities: { workspace: { configuration: true } },
+      workspaceFolders: FOLDERS,
+    });
+    const file = uri('/work/a/x.component.js');
+
+    // Nothing read yet: the defaults, and a read starts.
+    expect(store.peek(file)).toBe(DEFAULT_SETTINGS);
+    expect(getConfiguration).toHaveBeenCalledTimes(1);
+    await store.get(file);
+    expect(store.peek(file).diagnostics.debounceMs).toBe(300);
+
+    // After a change: the previous values until the new ones are read.
+    debounceMs = 0;
+    store.changed(null);
+    expect(store.peek(file).diagnostics.debounceMs).toBe(300);
+    await store.get(file);
+    expect(store.peek(file).diagnostics.debounceMs).toBe(0);
   });
 
   it('falls back to the defaults when the request fails', async () => {

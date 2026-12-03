@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   CompletionRequest,
+  ConfigurationRequest,
+  InsertTextFormat,
   DidChangeTextDocumentNotification,
   DidChangeWatchedFilesNotification,
   DidOpenTextDocumentNotification,
@@ -28,8 +30,12 @@ afterEach(() => {
   fixture.dispose();
 });
 
-async function start(capabilities = SNIPPETS) {
+async function start(capabilities = SNIPPETS, avenxSettings = null) {
   session = startInProcess({ features: [documentsFeature, projectsFeature, completionFeature] });
+  if (avenxSettings) {
+    session.client.onRequest(ConfigurationRequest.type, ({ items }) => items.map(() => avenxSettings));
+    capabilities = { ...capabilities, workspace: { configuration: true } };
+  }
   const result = await session.initialize({ capabilities, workspaceFolders: [{ uri: fixture.uri(''), name: 'p' }] });
   await waitFor(() => session.logs.some((l) => /Found \d+ Avenx project/.test(l.message)), 4000);
   return result;
@@ -54,6 +60,19 @@ describe('completion feature', () => {
     const { capabilities } = await start();
     expect(capabilities.completionProvider.triggerCharacters).toEqual(['<', '@', ' ', '"', '.', '$']);
     expect(capabilities.documentOnTypeFormattingProvider).toEqual({ firstTriggerCharacter: '>' });
+  });
+
+  it('inserts plain text when avenx.completion.snippets is off', async () => {
+    await start(SNIPPETS, { completion: { snippets: true } });
+    const withSnippets = await completion(await open('^'));
+    expect(withSnippets.items.some((item) => item.insertTextFormat === InsertTextFormat.Snippet)).toBe(true);
+    session.dispose();
+
+    await start(SNIPPETS, { completion: { snippets: false } });
+    const { items } = await completion(await open('^'));
+    expect(items.map((item) => item.label)).toEqual(expect.arrayContaining(['state', 'action']));
+    expect(items.every((item) => item.insertTextFormat !== InsertTextFormat.Snippet)).toBe(true);
+    expect(items.every((item) => !/$d|${/.test(item.textEdit?.newText ?? item.insertText ?? ''))).toBe(true);
   });
 
   it('lists the five declaration tags in an empty component', async () => {

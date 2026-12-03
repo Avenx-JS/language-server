@@ -15,7 +15,8 @@ const STYLESHEET_KINDS = new Set(['componentCss', 'pageCss']);
  * tags are added when an open tag is finished with `>` (on-type formatting).
  *
  * `<`, `@`, a space (next attribute, block name), `"` (attribute value), `.`
- * (member) and `$` (helper) trigger it.
+ * (member) and `$` (helper) trigger it. Items have tab stops when the client
+ * supports snippets and `avenx.completion.snippets` is on, else plain text.
  * @type {import('./index.js').Feature}
  */
 export const completionFeature = {
@@ -26,8 +27,14 @@ export const completionFeature = {
     documentOnTypeFormattingProvider: { firstTriggerCharacter: '>' },
   }),
 
-  register({ documents, regions, projects, cores, clientCapabilities, onRequest }) {
-    const snippets = Boolean(clientCapabilities.textDocument?.completion?.completionItem?.snippetSupport);
+  register({ documents, regions, projects, cores, settings, clientCapabilities, onRequest }) {
+    const snippetSupport = Boolean(clientCapabilities.textDocument?.completion?.completionItem?.snippetSupport);
+
+    /**
+     * @param {string} uri
+     * @returns {Promise<boolean>}
+     */
+    const snippetsFor = async (uri) => snippetSupport && (await settings.get(uri)).completion.snippets;
 
     /** @param {string} uri */
     const sourceDocument = (uri) => {
@@ -38,7 +45,7 @@ export const completionFeature = {
     onRequest(CompletionRequest.type, async ({ textDocument, position }) => {
       const document = documents.get(textDocument.uri);
       if (document && STYLESHEET_KINDS.has(document.kind)) {
-        const map = await regions.regionsOf(document);
+        const [map, snippets] = await Promise.all([regions.regionsOf(document), snippetsFor(document.uri)]);
         const items = completeStylesheet({
           document,
           offset: document.offsetAt(position),
@@ -52,10 +59,11 @@ export const completionFeature = {
       }
       const project = projects.projectFor(document.uri);
       const core = project?.core ?? (await cores.bundled());
-      const [map, parser, metadata] = await Promise.all([
+      const [map, parser, metadata, snippets] = await Promise.all([
         regions.regionsOf(document),
         regions.parserFor(document.uri),
         core.languageMetadata(),
+        snippetsFor(document.uri),
       ]);
       if (!parser) {
         return null;

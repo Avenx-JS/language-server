@@ -2,21 +2,43 @@ import { formatError } from './logger.js';
 import { isInside, uriToPath } from './project/paths.js';
 
 /**
- * The `avenx.*` editor settings the server reads, with their defaults. The
- * full list is #23; the client answers `workspace/configuration` for the
- * section `avenx`.
+ * The `avenx.*` editor settings the server reads, with their defaults (#23).
+ * The client answers `workspace/configuration` for the section `avenx`; a
+ * missing value or one of the wrong type takes the default.
+ *
+ * Only the current names are read. Clients resolve renamed settings
+ * (`avenx.enableDiagnostics`, `avenx.diagnosticDelay`) themselves.
+ * `avenx.coreResolution` is not read here: it decides which avenx-core loads
+ * projects, so it comes as `initializationOptions.useWorkspaceAvenxCore` and
+ * the client restarts the server when it changes.
  */
 export const DEFAULT_SETTINGS = Object.freeze({
   diagnostics: Object.freeze({
+    /** All diagnostics of the server. */
+    enable: true,
+    /** Delay between the last edit and the check, in ms. */
+    debounceMs: 150,
     /** Accessibility checks of `findAccessibilityIssues` (#9). */
     accessibility: true,
     /** Component tag casing checks of `findInvalidComponentTags` (#9). */
     componentTagNaming: true,
   }),
+  completion: Object.freeze({
+    /** Completions with tab stops; plain text without. */
+    snippets: true,
+  }),
+  format: Object.freeze({
+    /** `textDocument/formatting`. */
+    enable: true,
+  }),
 });
 
 /**
- * @typedef {{ diagnostics: { accessibility: boolean, componentTagNaming: boolean } }} Settings
+ * @typedef {object} Settings
+ * @property {{ enable: boolean, debounceMs: number, accessibility: boolean, componentTagNaming: boolean }} diagnostics
+ *   `avenx.diagnostics.*`
+ * @property {{ snippets: boolean }} completion `avenx.completion.*`
+ * @property {{ enable: boolean }} format `avenx.format.*`
  */
 
 /**
@@ -41,6 +63,8 @@ export class SettingsStore {
     this._logger = logger;
     /** @type {Map<string, Promise<Settings>>} folder URI (or '') → settings */
     this._cache = new Map();
+    /** @type {Map<string, Settings>} folder URI (or '') → the settings last read */
+    this._resolved = new Map();
     /** @type {unknown} Settings pushed with didChangeConfiguration. */
     this._pushed = undefined;
     this._listeners = new Set();
@@ -58,8 +82,27 @@ export class SettingsStore {
     if (!settings) {
       settings = this._read(folder);
       this._cache.set(key, settings);
+      settings.then((resolved) => {
+        if (this._cache.get(key) === settings) {
+          this._resolved.set(key, resolved);
+        }
+      });
     }
     return settings;
+  }
+
+  /**
+   * The settings last read for a document, without waiting: for what must be
+   * decided at once (a timer's delay). Starts a read when there is none, and
+   * gives the defaults until the first one has finished. After a change the
+   * previous values are given until the new ones are read.
+   * @param {string} [uri]
+   * @returns {Settings}
+   */
+  peek(uri) {
+    const folder = uri ? this._folderOf(uri) : undefined;
+    void this.get(uri);
+    return this._resolved.get(folder ?? '') ?? DEFAULT_SETTINGS;
   }
 
   /**
@@ -83,6 +126,7 @@ export class SettingsStore {
   setWorkspaceFolders(folders) {
     this._folders = folders;
     this._cache.clear();
+    this._resolved.clear();
   }
 
   /**
@@ -142,14 +186,26 @@ export class SettingsStore {
  * @returns {Settings}
  */
 export function resolveSettings(raw) {
-  const diagnostics = isObject(raw) && isObject(raw.diagnostics) ? raw.diagnostics : {};
-  const flag = (name) =>
-    typeof diagnostics[name] === 'boolean' ? diagnostics[name] : DEFAULT_SETTINGS.diagnostics[name];
+  /**
+   * @param {'diagnostics' | 'completion' | 'format'} group
+   * @param {string} name
+   * @param {(value: unknown) => boolean} valid
+   */
+  const read = (group, name, valid) => {
+    const section = isObject(raw) && isObject(raw[group]) ? raw[group] : {};
+    return valid(section[name]) ? section[name] : DEFAULT_SETTINGS[group][name];
+  };
+  const boolean = (value) => typeof value === 'boolean';
+  const delay = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
   return {
     diagnostics: {
-      accessibility: flag('accessibility'),
-      componentTagNaming: flag('componentTagNaming'),
+      enable: read('diagnostics', 'enable', boolean),
+      debounceMs: read('diagnostics', 'debounceMs', delay),
+      accessibility: read('diagnostics', 'accessibility', boolean),
+      componentTagNaming: read('diagnostics', 'componentTagNaming', boolean),
     },
+    completion: { snippets: read('completion', 'snippets', boolean) },
+    format: { enable: read('format', 'enable', boolean) },
   };
 }
 
