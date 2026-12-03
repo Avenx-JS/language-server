@@ -175,6 +175,31 @@ implementation on a component tag opens the component's stylesheet.
 Component tags are matched with their registered casing (`<UserCard>`), as the compiler does: `<user-card>` is an HTML
 element, not a component.
 
+### Rename
+
+Rename works on every symbol of the navigation table and changes its declaration and all uses found by find
+references. `textDocument/prepareRename` refuses anything else with a reason (also `index` of a `<@for>`, a block the
+stylesheet does not declare, and built-in components).
+
+The new name is checked first:
+
+- State keys, computed values, actions, resources, refs and loop variables: a JavaScript identifier that is not a
+  reserved word or a name Avenx puts in scope (`state`, `props`, `event`, `args`, …), and not taken by another
+  declaration of the component. An action cannot become a lifecycle action.
+- Style blocks: letters, digits, `-` and `_`, starting with a letter or `_`, and not declared yet.
+- Components: PascalCase with one capital per word (`ProfileCard`), whose file name (`profile-card.component.js`)
+  registers that name; not a built-in, `Component` or an existing component or page.
+
+Renaming a component renames its `.component.js`, `.component.css` and colocated `.component.test.js`, and its folder
+when the folder is named after it (as `avenx generate component` lays it out). It updates every tag in the project and
+the test's import and component name. The edit uses `documentChanges`: text edits first (on the old file names), then
+the file operations. Clients that cannot rename files (`workspace.workspaceEdit.resourceOperations`) get an error for
+components; other renames fall back to `changes`.
+
+When a `.component.js` is renamed in the explorer, `workspace/willRenameFiles` updates the tags of the name the new file
+name registers, and the colocated test. Its stylesheet keeps its name: rename it too, or the component loses its
+styles.
+
 ## Adding a feature
 
 Features are registered in [`src/features/index.js`](src/features/index.js). The `initialize` capabilities are built

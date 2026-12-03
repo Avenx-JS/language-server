@@ -56,11 +56,17 @@ describe('initialize', () => {
       'completion',
       'hover',
       'navigation',
+      'rename',
     ]);
     const { capabilities } = await start().initialize();
     expect(capabilities).toEqual({
       textDocumentSync: { openClose: true, change: 2, save: { includeText: false } },
-      workspace: { workspaceFolders: { supported: true, changeNotifications: true } },
+      workspace: {
+        workspaceFolders: { supported: true, changeNotifications: true },
+        fileOperations: {
+          willRename: { filters: [{ scheme: 'file', pattern: { glob: '**/*.component.js', matches: 'file' } }] },
+        },
+      },
       completionProvider: { triggerCharacters: ['<', '@', ' ', '"', '.', '$'] },
       documentOnTypeFormattingProvider: { firstTriggerCharacter: '>' },
       hoverProvider: true,
@@ -68,6 +74,7 @@ describe('initialize', () => {
       referencesProvider: true,
       documentHighlightProvider: true,
       implementationProvider: true,
+      renameProvider: true,
     });
   });
 

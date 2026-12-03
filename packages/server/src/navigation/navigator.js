@@ -48,18 +48,16 @@ export class Navigator {
    * @returns {Promise<import('vscode-languageserver/node').Location[] | null>}
    */
   async definition(uri, position) {
-    const context = await this._symbolAt(uri, position);
+    const context = await this.symbolContext(uri, position);
     if (!context) {
       return null;
     }
     const { symbol } = context;
     if (symbol.kind === 'component') {
-      const path = await this._componentPath(context);
-      return path ? [{ uri: await this._uriOf(path), range: FILE_START }] : null;
+      const path = await this.componentPath(context);
+      return path ? [{ uri: await this.uriOf(path), range: FILE_START }] : null;
     }
-    const locations = (await this._occurrences(context))
-      .filter((found) => found.occurrence.declaration)
-      .map(toLocation);
+    const locations = (await this.occurrences(context)).filter((found) => found.occurrence.declaration).map(toLocation);
     return locations.length ? locations : null;
   }
 
@@ -71,17 +69,17 @@ export class Navigator {
    * @returns {Promise<import('vscode-languageserver/node').Location[] | null>}
    */
   async references(uri, position, includeDeclaration) {
-    const context = await this._symbolAt(uri, position);
+    const context = await this.symbolContext(uri, position);
     if (!context) {
       return null;
     }
-    const locations = (await this._occurrences(context))
+    const locations = (await this.occurrences(context))
       .filter((found) => includeDeclaration || !found.occurrence.declaration)
       .map(toLocation);
     if (includeDeclaration && context.symbol.kind === 'component') {
-      const path = await this._componentPath(context);
+      const path = await this.componentPath(context);
       if (path) {
-        locations.unshift({ uri: await this._uriOf(path), range: FILE_START });
+        locations.unshift({ uri: await this.uriOf(path), range: FILE_START });
       }
     }
     return locations;
@@ -95,7 +93,7 @@ export class Navigator {
    * @returns {Promise<import('vscode-languageserver/node').DocumentHighlight[] | null>}
    */
   async highlights(uri, position) {
-    const context = await this._symbolAt(uri, position);
+    const context = await this.symbolContext(uri, position);
     if (!context) {
       return null;
     }
@@ -115,24 +113,24 @@ export class Navigator {
    * @returns {Promise<import('vscode-languageserver/node').Location[] | null>}
    */
   async implementation(uri, position) {
-    const context = await this._symbolAt(uri, position);
+    const context = await this.symbolContext(uri, position);
     if (context?.symbol.kind !== 'component') {
       return null;
     }
-    const path = await this._componentPath(context);
+    const path = await this.componentPath(context);
     const cssPath = path && companionCssPath(path);
-    const css = cssPath && (await this._open(cssPath));
+    const css = cssPath && (await this.open(cssPath));
     return css ? [{ uri: css.uri, range: FILE_START }] : null;
   }
 
-  // ---- internals ----
+  // ---- shared with rename ----
 
   /**
    * @param {string} uri
    * @param {import('vscode-languageserver/node').Position} position
    * @returns {Promise<SymbolContext | null>}
    */
-  async _symbolAt(uri, position) {
+  async symbolContext(uri, position) {
     const document = this._documents.get(uri);
     if (!document || (!SOURCE_KINDS.has(document.kind) && !STYLESHEET_KINDS.has(document.kind))) {
       return null;
@@ -152,7 +150,7 @@ export class Navigator {
    * @param {SymbolContext} context
    * @returns {Promise<Array<{ document: import('../documents/document.js').AvenxDocument, occurrence: import('./symbols.js').Occurrence }>>}
    */
-  async _occurrences(context) {
+  async occurrences(context) {
     const { document, symbol, hooks } = context;
     let documents;
     if (LOCAL_KINDS.has(symbol.kind)) {
@@ -161,7 +159,7 @@ export class Navigator {
       const path = uriToPath(document.uri);
       const jsPath = path === null ? null : STYLESHEET_KINDS.has(document.kind) ? Project.jsPathForCss(path) : path;
       const paths = jsPath ? [jsPath, companionCssPath(jsPath)] : [];
-      documents = paths.length ? await Promise.all(paths.map((p) => this._open(p))) : [document];
+      documents = paths.length ? await Promise.all(paths.map((p) => this.open(p))) : [document];
     } else {
       documents = await this._templates(context);
     }
@@ -200,7 +198,7 @@ export class Navigator {
       }
     }
     // _open prefers the open document, so the current one is used as edited.
-    const documents = await Promise.all([...paths.values()].map((path) => this._open(path)));
+    const documents = await Promise.all([...paths.values()].map((path) => this.open(path)));
     return documents.filter(Boolean);
   }
 
@@ -208,7 +206,7 @@ export class Navigator {
    * @param {SymbolContext} context With a component symbol.
    * @returns {Promise<string | null>} The component's file; null for built-ins and unknown tags.
    */
-  async _componentPath({ project, core, symbol }) {
+  async componentPath({ project, core, symbol }) {
     const tag = (await componentTags(project, core, this._documents)).find((t) => t.name === symbol.name);
     return tag?.path ?? null;
   }
@@ -219,7 +217,7 @@ export class Navigator {
    * @param {string} path
    * @returns {Promise<import('../documents/document.js').AvenxDocument | null>}
    */
-  async _open(path) {
+  async open(path) {
     const key = pathKey(path);
     const open = this._documents.all().find((document) => {
       const documentPath = uriToPath(document.uri);
@@ -232,8 +230,8 @@ export class Navigator {
    * @param {string} path
    * @returns {Promise<string>} The URI the client knows the file under.
    */
-  async _uriOf(path) {
-    return (await this._open(path))?.uri ?? pathToUri(path);
+  async uriOf(path) {
+    return (await this.open(path))?.uri ?? pathToUri(path);
   }
 }
 
