@@ -263,6 +263,41 @@ avenx-core's plugin (`avenx-core/tooling/prettierPlugin`), so the result is the 
 avenx-core 1.0.0-rc.1's plugin fails on every template (its HTML printer skips Prettier's own preprocessing), in
 `avenx format` as well; until that is fixed upstream only stylesheets are formatted, and templates report the error.
 
+### Code actions
+
+Quick fixes (`quickfix`) for the diagnostics of a component or page:
+
+| Diagnostic                                      | Fix                                                                                   |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `AVX_W49` style block missing in the stylesheet | Create block `name` in `x.component.css` (creates the stylesheet if there is none)    |
+| `component-tag-naming`                          | Rename to `<Expected>` (open and close tag)                                           |
+| `AVX_W03` undeclared name                       | Create `<action name="…">` when the template calls it, else add it to `<state>`       |
+| `AVX_W28` second `<state>`                      | Merge into first `<state>` (keys the first has keep its value), remove the later ones |
+| `AVX_W65` `<img>` without `alt`                 | Add `alt=""` (decorative image)                                                       |
+| `AVX_W70` positive `tabindex`                   | Set `tabindex="0"`                                                                    |
+| `AVX_W72` / `AVX_W73` unknown role / attribute  | Take the role or attribute the message suggests ("Did you mean …"), when it names one |
+| any `AVX_W…`                                    | Disable `AVX_W…` in `avenx.config.json` (`"warnings": { "AVX_W…": "off" }`)           |
+
+The other accessibility findings need a decision (a label text, a role and a keyboard handler) and get no fix. A new
+style block contains `--name: initial;`, which styles nothing: avenx-core drops a block without declarations and
+would report `AVX_W49` again.
+
+Refactorings (`refactor.extract`) of a selection:
+
+- **Extract into `<computed>`**: a value expression (an interpolation, a binding or an `@if` header; not an event
+  handler) becomes `<computed name="extractedValue" value="…" />`. Not offered for an expression that reads a loop
+  variable, which a computed value cannot see.
+- **Extract into component**: whole sibling elements of the template become `<ExtractedPart />`, in a new
+  `extracted-part.component.js` next to the component (or in `components/extracted-part/` when the component has a
+  folder of its own, and for pages). What the part reads from the component (state, computed values, resources,
+  loop variables) is passed as props, `name="{{ name }}"`, and read as `props.name`. The style blocks it uses move
+  to a new `extracted-part.component.css` (copied when the rest still uses them). Not offered when the part calls
+  actions or writes state in event handlers, or declares `data-ax-ref`s, since those cannot be passed.
+
+Code actions cannot ask for a name: rename `extractedValue` or `ExtractedPart` with F2 afterwards (renaming a
+component renames its files too). Actions that create files need a client with `documentChanges` and the `create`
+resource operation; for other clients they are not offered.
+
 ## Adding a feature
 
 Features are registered in [`src/features/index.js`](src/features/index.js). The `initialize` capabilities are built

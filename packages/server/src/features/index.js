@@ -5,6 +5,7 @@ import { hoverFeature } from './hover.js';
 import { navigationFeature } from './navigation.js';
 import { outlineFeature } from './outline.js';
 import { renameFeature } from './rename.js';
+import { codeActionsFeature } from './codeActions.js';
 import { formattingFeature } from './formatting.js';
 import { semanticTokensFeature } from './semanticTokens.js';
 import { projectsFeature } from './projects.js';
@@ -88,4 +89,5 @@ export const features = Object.freeze([
   outlineFeature,
   semanticTokensFeature,
   formattingFeature,
+  codeActionsFeature,
 ]);

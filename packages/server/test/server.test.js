@@ -61,6 +61,7 @@ describe('initialize', () => {
       'outline',
       'semanticTokens',
       'formatting',
+      'codeActions',
     ]);
     const { capabilities } = await start().initialize();
     expect(capabilities).toEqual({
@@ -85,6 +86,7 @@ describe('initialize', () => {
       selectionRangeProvider: true,
       semanticTokensProvider: { legend: LEGEND, full: { delta: true }, range: true },
       documentFormattingProvider: true,
+      codeActionProvider: { codeActionKinds: ['quickfix', 'refactor.extract'] },
     });
   });
 
