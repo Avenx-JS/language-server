@@ -200,6 +200,22 @@ When a `.component.js` is renamed in the explorer, `workspace/willRenameFiles` u
 name registers, and the colocated test. Its stylesheet keeps its name: rename it too, or the component loses its
 styles.
 
+### Outline, folding and selection
+
+The outline (`textDocument/documentSymbol`, hierarchical when the client supports it) of a component or page lists
+`State` with its keys, each computed value, action (lifecycle actions as events), resource and the contract, then
+`Template` with its blocks (`@if user.admin`, `@for item in items`, `@else`, …) and component tags nested as written.
+`<@else>` / `<@elseif>` and `<@empty>` are siblings of their `<@if>` / `<@for>`. A stylesheet has one symbol per
+`<@css>` section, with its blocks inside, and one per `<@global>` section.
+
+`workspace/symbol` finds the components, pages and actions of every project (matched as a case-insensitive
+subsequence: `uc` finds `UserCard`).
+
+Folding ranges cover declarations over several lines (action and resource bodies, a multi-line `<state>`), template
+elements and blocks (each `<@if>` arm on its own), long self-closing tags, comments, and the sections and blocks of a
+stylesheet. The closing tag stays visible. Expand selection steps from the word to the expression, the attribute, the
+open tag, each enclosing element, the region and the document.
+
 ## Adding a feature
 
 Features are registered in [`src/features/index.js`](src/features/index.js). The `initialize` capabilities are built

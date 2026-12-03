@@ -57,6 +57,7 @@ describe('initialize', () => {
       'hover',
       'navigation',
       'rename',
+      'outline',
     ]);
     const { capabilities } = await start().initialize();
     expect(capabilities).toEqual({
@@ -75,6 +76,10 @@ describe('initialize', () => {
       documentHighlightProvider: true,
       implementationProvider: true,
       renameProvider: true,
+      documentSymbolProvider: true,
+      workspaceSymbolProvider: true,
+      foldingRangeProvider: true,
+      selectionRangeProvider: true,
     });
   });
 
