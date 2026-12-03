@@ -7,8 +7,7 @@
     "node": ">=18"
   },
   "workspaces": [
-    "packages/server",
-    "packages/vscode"
+    "packages/server"
   ],
   "scripts": {
     "test": "vitest run",

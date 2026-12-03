@@ -6,6 +6,7 @@
   "main": "src/index.js",
   "exports": {
     ".": "./src/index.js",
+    "./bin/avenx-language-server.js": "./bin/avenx-language-server.js",
     "./package.json": "./package.json"
   },
   "bin": {

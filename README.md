@@ -3,7 +3,17 @@
 Editor support for [Avenx-JS](https://github.com/Avenx-JS/avenx-js) projects through the
 [Language Server Protocol](https://microsoft.github.io/language-server-protocol/).
 
-> **Status:** early development (milestone M0 – Foundation). Nothing is usable in an editor yet.
+> **Status:** early development, not released yet. The server provides diagnostics, completion, hover, navigation,
+> rename, outline, semantic tokens, formatting and code actions; see the
+> [server README](packages/server/README.md).
+
+## Editors
+
+- **VS Code:** the [Avenx extension](https://github.com/Avenx-JS/vscode-extension) starts this server. It also brings
+  the grammar, snippets and, when the server cannot start, save-time `avenx check` diagnostics.
+- **Other editors:** run `avenx-language-server --stdio` for `*.component.js`, `*.page.js`, `*.bridge.js`,
+  `*.guard.js`, their `*.component.css` / `*.page.css` stylesheets and `avenx.config.json` (see the
+  [server README](packages/server/README.md#usage)).
 
 ## Goal
 
@@ -21,10 +31,9 @@ are added upstream in avenx-js.
 
 This is an npm workspaces monorepo:
 
-| Package                              | npm name                | Description                                                                       |
-| ------------------------------------ | ----------------------- | --------------------------------------------------------------------------------- |
-| [`packages/server`](packages/server) | `avenx-language-server` | The language server, binary `avenx-language-server`                               |
-| [`packages/vscode`](packages/vscode) | `avenx-vscode`          | The VS Code client ([#21](https://github.com/Avenx-JS/language-server/issues/21)) |
+| Package                              | npm name                | Description                                         |
+| ------------------------------------ | ----------------------- | --------------------------------------------------- |
+| [`packages/server`](packages/server) | `avenx-language-server` | The language server, binary `avenx-language-server` |
 
 ## Development
 

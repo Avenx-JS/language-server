@@ -8,6 +8,7 @@ import { renameFeature } from './rename.js';
 import { codeActionsFeature } from './codeActions.js';
 import { formattingFeature } from './formatting.js';
 import { semanticTokensFeature } from './semanticTokens.js';
+import { statusFeature } from './status.js';
 import { projectsFeature } from './projects.js';
 import { settingsFeature } from './settings.js';
 
@@ -90,4 +91,5 @@ export const features = Object.freeze([
   semanticTokensFeature,
   formattingFeature,
   codeActionsFeature,
+  statusFeature,
 ]);

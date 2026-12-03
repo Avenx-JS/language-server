@@ -26,7 +26,6 @@ contribution, whether it's code, documentation, bug reports, or ideas, helps imp
 | Path               | Contents                                                      |
 | ------------------ | ------------------------------------------------------------- |
 | `packages/server/` | The `avenx-language-server` package (`bin/`, `src/`, `test/`) |
-| `packages/vscode/` | The VS Code client                                            |
 | `.github/`         | CI workflow, Dependabot, issue and PR templates               |
 
 ## Local Development Workflow
@@ -37,7 +36,8 @@ contribution, whether it's code, documentation, bug reports, or ideas, helps imp
    npm install
    ```
 
-   This installs all workspaces and links `avenx-language-server` into `packages/vscode`.
+   This installs the `packages/server` workspace. The VS Code client lives in
+   [Avenx-JS/vscode-extension](https://github.com/Avenx-JS/vscode-extension).
 
 2. **Run the tests.** Vitest picks up every `packages/*/test/**/*.test.js` file:
 

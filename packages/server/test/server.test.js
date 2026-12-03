@@ -62,6 +62,7 @@ describe('initialize', () => {
       'semanticTokens',
       'formatting',
       'codeActions',
+      'status',
     ]);
     const { capabilities } = await start().initialize();
     expect(capabilities).toEqual({

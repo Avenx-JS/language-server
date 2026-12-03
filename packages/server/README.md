@@ -2,7 +2,7 @@
 
 The [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) server for Avenx-JS projects.
 
-> Work in progress: the server speaks LSP but does not provide language features yet. See the
+> Work in progress, not released yet. See the
 > [issue index (#27)](https://github.com/Avenx-JS/language-server/issues/27).
 
 ## Usage
@@ -13,6 +13,29 @@ avenx-language-server --version   # server version and the avenx-core it uses
 ```
 
 `--stdio` is the default. With `--socket=<port>` the client listens on `127.0.0.1:<port>` and the server connects to it.
+
+A client that starts the server as a Node module resolves its entry point from the package:
+
+```js
+const serverModule = require.resolve('avenx-language-server/bin/avenx-language-server.js');
+```
+
+### VS Code
+
+Install the [Avenx extension](https://github.com/Avenx-JS/vscode-extension) (`extensions/avenx-vscode`). It ships this
+server in its `node_modules`, starts it over Node IPC, contributes the `avenx.*` settings and answers
+`workspace/configuration` for them. In an untrusted workspace it passes `useWorkspaceAvenxCore: false`. Server
+traces go to the output channel with `avenx.trace.server`.
+
+### Status for clients
+
+Two custom messages let a client show the server state without parsing log lines:
+
+- `avenx/status` (request, params `{ uri?: string }`) answers
+  `{ server: { name, version }, projects: [{ rootUri, avenxCore: { version, source, supported, uri } }], project? }`.
+  `source` is `workspace` or `bundled`. With a `uri`, `project` is the project of that file, or `null`.
+- `avenx/statusChanged` (notification, no params) is sent when projects appear, disappear or change their
+  configuration; ask `avenx/status` again.
 
 ### avenx-core
 
