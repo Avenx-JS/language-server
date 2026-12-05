@@ -8,3 +8,5 @@ packages/server/src/avenx/avenx.config.schema.json
 # Avenx component sources (markup, not JavaScript), kept as written.
 packages/server/test/regions/fixtures/
 packages/server/test/fuzz/corpus/
+# Fixture projects, kept as avenx init / avenx generate wrote them (plus the broken files).
+packages/server/test/fixtures/

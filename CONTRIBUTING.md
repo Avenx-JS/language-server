@@ -68,6 +68,108 @@ Every push to `main` and every pull request runs [`.github/workflows/ci.yml`](.g
 - **Lint + format** on Node.js 22
 - **CI passed**: an aggregate check that fails if any of the above fails. This is the check required for merging.
 
+## Tests
+
+### Kinds of tests
+
+| Kind            | Where                                                                     | What it does                                                                                                                        |
+| --------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Unit            | `test/<area>/*.test.js`                                                   | Pure modules (positions, regions, registry, mapping, …) without a connection                                                        |
+| Feature         | `test/<area>/*.feature.test.js`                                           | One feature over a real LSP connection (in-process) on a small project written by the test (`createFixture`)                        |
+| Protocol        | `test/protocol/basic-project.test.js`                                     | The whole server, all features, on the fixture project `test/fixtures/basic-project`                                                |
+| End-to-end      | `test/protocol/stdio.e2e.test.js`, `test/lifecycle.e2e.test.js`           | The binary `bin/avenx-language-server.js` in a child process, as an editor starts it                                                |
+| Parity          | `test/protocol/cli-parity.test.js`                                        | The server's diagnostics for `basic-project` equal `avenx check --json` of the same avenx-core                                      |
+| Parity (opt-in) | `test/diagnostics/parity.test.js`                                         | The same on every avenx-js test fixture: `AVENX_JS_DIR=../avenx-js npm test -- parity`                                              |
+| Fuzz            | `test/fuzz/`                                                              | Random edits never crash a request (`npm run test:fuzz`; nightly with more runs)                                                    |
+| Client          | [Avenx-JS/vscode-extension](https://github.com/Avenx-JS/vscode-extension) | `npm run test:smoke` in `extensions/avenx-vscode`: VS Code activates the extension, the server starts, a fixture diagnostic arrives |
+
+All paths are below `packages/server/`.
+
+### The fixture project
+
+`test/fixtures/basic-project` was created with `avenx init`, `avenx generate component counter`,
+`avenx generate component user-card` and `avenx generate page home` (`.vscode/` and `dist/` removed, a route for `Home`
+added). Every file that `avenx check` reports something for is marked as broken:
+
+| File                                                      | Reports                                |
+| --------------------------------------------------------- | -------------------------------------- |
+| `src/components/broken/undeclared.component.js`           | `AVX_W03` undeclared `missing`         |
+| `src/components/broken/unclosed.component.js`             | `AVX_W54` unterminated `{{`            |
+| `src/components/broken/unknown-block.component.js` (+css) | `AVX_W49` undeclared style block       |
+| `src/pages/broken.page.js`                                | `AVX_W46` unresolved `<NotAComponent>` |
+
+The other files must stay clean: the protocol tests assert that they report nothing, and the parity test compares the
+whole project. Add a broken file for a new case instead of breaking a generated one. The fixture is excluded from ESLint
+and Prettier, so it stays as the CLI wrote it.
+
+### Protocol-test helpers
+
+`test/helpers/project.js`:
+
+```js
+import { HoverRequest } from 'vscode-languageserver/node';
+import { startProject } from '../helpers/project.js';
+
+const session = await startProject(); // copies basic-project to a temp dir, initializes, waits for the project
+
+// Opens the file (by name or path relative to the project) with its text on disk;
+// `at` is a snippet of the file with `|` where the cursor goes.
+const { textDocument, position } = await session.openFixture('counter.component.js', {
+  at: 'Current count: {{ co|unt }}',
+});
+const hover = await session.request(HoverRequest.type, { textDocument, position });
+
+// Other text instead of the file on disk; a `|` in it is the cursor.
+const page = await session.openFixture('home.page.js', { text: '<div>\n  <|\n</div>\n' });
+
+const diagnostics = await session.diagnostics(page.uri); // textDocument/diagnostic
+await session.close();
+```
+
+| Helper                                    | Use                                                                                                                                                                                                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `startProject(options)`                   | `project` (a directory below `test/fixtures/`), `transport` (`'in-process'`, the default, or `'child-process'` for the real binary), `settings` (answer to `workspace/configuration` for `avenx`), `capabilities`, `features`, `initializationOptions` |
+| `session.openFixture(name, { at, text })` | `textDocument/didOpen`; returns `{ uri, file, text, position, textDocument }`                                                                                                                                                                          |
+| `session.openAll()`                       | Opens every `src/**/*.js` and `*.css` of the project                                                                                                                                                                                                   |
+| `session.request(type, params)`           | Any LSP request                                                                                                                                                                                                                                        |
+| `session.diagnostics(uri)`                | The pulled diagnostics of an open document                                                                                                                                                                                                             |
+| `session.fixture`                         | `root`, `path(file)`, `uri(file)`, `file(uri)`, `files()` of the project copy; change files there freely                                                                                                                                               |
+| `parseCursor(text)`, `cursorIn(text, at)` | The `\|` marker on its own                                                                                                                                                                                                                             |
+
+`in-process` runs the server's stdio transport over in-memory streams, so its code counts towards coverage; v8 cannot
+follow a child process. Feature tests that need a project of their own use `createFixture` (`test/helpers/fixture.js`)
+and `startInProcess` (`test/helpers/lsp.js`) instead.
+
+### Protocol tests per feature
+
+Link the protocol tests from the feature's issue (and its pull request).
+
+| Feature                   | Protocol tests                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Document sync             | `test/documents/sync.test.js`                                                                                             |
+| Projects                  | `test/project/projects.feature.test.js`                                                                                   |
+| Settings                  | `test/settings.test.js`                                                                                                   |
+| Diagnostics               | `test/diagnostics/diagnostics.feature.test.js`, `test/protocol/basic-project.test.js`, `test/protocol/cli-parity.test.js` |
+| Completion                | `test/completion/completion.feature.test.js`, `test/protocol/basic-project.test.js`                                       |
+| Hover                     | `test/hover/hover.feature.test.js`, `test/protocol/basic-project.test.js`                                                 |
+| Definition, references    | `test/navigation/navigation.feature.test.js`, `test/protocol/basic-project.test.js`                                       |
+| Rename                    | `test/navigation/rename.feature.test.js`, `test/protocol/basic-project.test.js`                                           |
+| Outline, symbols, folding | `test/outline/outline.feature.test.js`, `test/protocol/basic-project.test.js`                                             |
+| Semantic tokens           | `test/highlighting/semanticTokens.feature.test.js`, `test/protocol/basic-project.test.js`                                 |
+| Formatting                | `test/formatting/formatting.feature.test.js`                                                                              |
+| Code actions              | `test/codeActions/codeActions.feature.test.js`, `test/protocol/basic-project.test.js`                                     |
+| Status (`avenx/status`)   | `test/status.test.js`                                                                                                     |
+| Lifecycle, transports     | `test/lifecycle.e2e.test.js`, `test/protocol/stdio.e2e.test.js`                                                           |
+
+A new feature adds a row here and at least one test to `test/protocol/basic-project.test.js`.
+
+### Coverage
+
+`npm run test:coverage` fails below the thresholds in `vitest.config.js` (lines 92 %, branches 84 %, functions 93 %,
+statements 92 %, the same floors as avenx-js). CI runs it on every Node.js version. On Windows, run it from a
+shell whose working directory starts with an upper-case drive letter (`C:\…`): from `c:\…` v8 counts every file twice
+and the report drops to about half.
+
 ## Writing tests that pass on every platform
 
 Contributors work on Linux, macOS and Windows. Rules carried over from avenx-js:

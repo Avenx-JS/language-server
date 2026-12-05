@@ -83,8 +83,12 @@ export function fakeProcess() {
   };
 }
 
-/** Resolves once `predicate()` is truthy, polling the event loop. */
-export async function waitFor(predicate, timeout = 2000) {
+/**
+ * Resolves once `predicate()` is truthy, polling the event loop. The default
+ * timeout leaves room for a loaded machine: the full suite runs test files in
+ * parallel next to worker threads and child processes.
+ */
+export async function waitFor(predicate, timeout = 10000) {
   const start = Date.now();
   while (!predicate()) {
     if (Date.now() - start > timeout) {

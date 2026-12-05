@@ -17,6 +17,8 @@ export default [
       // Avenx component sources (markup, not JavaScript).
       'packages/server/test/regions/fixtures/',
       'packages/server/test/fuzz/corpus/',
+      // Fixture projects for the protocol tests (test/helpers/project.js).
+      'packages/server/test/fixtures/',
     ],
   },
 
