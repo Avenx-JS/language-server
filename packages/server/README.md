@@ -222,6 +222,11 @@ In `.component.js` and `.page.js` files:
   - loop variables and refs.
 - A child component tag: its file, its state and the props it reads; for built-ins, their documentation page.
 - The block name of `@css name` / `<@css name />`: the block's rules from the companion stylesheet.
+- An imported bridge (`import session from '../global/session.bridge.js'`), in the import and where the template or
+  an action uses it: its file, state keys, getters and actions. A member (`session.signedIn`, `session.signIn()`):
+  `(bridge state) session.signedIn: boolean = false` (the type from a JSDoc `@type`, else from the literal),
+  `(bridge getter)` or `(bridge action) session.signIn(user)`, with the JSDoc description. Other imports show the file
+  they come from. Imports in `*.app.js`, bridges and guards show the same.
 
 In every Avenx file, a diagnostic code (`AVX_W29`, also in comments) shows its `avenx explain` entry: summary, common
 causes, how to fix it and its documentation. Hovering a diagnostic adds the entry of its code to whatever else is
@@ -252,6 +257,19 @@ implementation on a component tag opens the component's stylesheet.
 
 Component tags are matched with their registered casing (`<UserCard>`), as the compiler does: `<user-card>` is an HTML
 element, not a component.
+
+Go to definition also follows imports, in components, pages, `*.app.js`, bridges and guards:
+
+| From                                                     | To                                                                         |
+| -------------------------------------------------------- | -------------------------------------------------------------------------- |
+| The specifier (`'../global/session.bridge.js'`)          | the start of the module                                                    |
+| An imported name, in the import or where it is used      | `export default`, or the `export function/class/const …` of a named import |
+| A bridge member (`session.signedIn`, `session.signIn()`) | the member's key in the bridge (state key, getter, action)                 |
+
+Only relative specifiers are followed (`./x`, `./x.js`, `./x/index.js`); packages are not. Which imports are bridges
+and what they declare comes from the compiler's `BridgeParser.js`. A name the component declares itself (state,
+`<@for>` variable, …) wins over an import of the same name, and members of members (`session.user.name`) are not
+followed. Find references and rename do not cover bridge members.
 
 ### Rename
 

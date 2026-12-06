@@ -1,6 +1,7 @@
 // Protocol tests: the real server with all its features over its stdio
 // transport, an LSP client, and test/fixtures/basic-project. Cursor positions
 // are marked with `|` in a snippet of the fixture file.
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CodeActionRequest,
@@ -13,7 +14,7 @@ import {
   RenameRequest,
   SemanticTokensRequest,
 } from 'vscode-languageserver/node';
-import { startProject } from '../helpers/project.js';
+import { cursorIn, startProject } from '../helpers/project.js';
 
 /** The diagnostic each broken file of the fixture project has, and nothing else. */
 const BROKEN = {
@@ -150,6 +151,35 @@ describe('basic-project', () => {
       });
       expect(locations.map((location) => location.range)).toEqual([range(2, 14, 2, 19), range(15, 32, 15, 37)]);
     });
+
+    it('goes from a bridge member in a template or action to the bridge', async () => {
+      const bridgeFile = 'src/global/session.bridge.js';
+      const bridge = readFileSync(session.fixture.path(bridgeFile), 'utf8');
+      for (const [at, declared] of [
+        ['{{ session.val|ue }}', '    |value:'],
+        ["session.set|Value('card')", '  |setValue(newValue)'],
+      ]) {
+        const { textDocument, position } = await session.openFixture('user-card.component.js', { at });
+        const [location] = await session.request(DefinitionRequest.type, { textDocument, position });
+        expect(file(location.uri)).toBe(bridgeFile);
+        expect(location.range.start).toEqual(cursorIn(bridge, declared));
+      }
+    });
+
+    it('goes from an import in main.app.js to the guard', async () => {
+      const { textDocument, position } = await session.openFixture('main.app.js', { at: 'import Auth|Guard' });
+      const [location] = await session.request(DefinitionRequest.type, { textDocument, position });
+      expect(file(location.uri)).toBe('src/guards/auth.guard.js');
+    });
+  });
+
+  it('describes a bridge member on hover', async () => {
+    const { textDocument, position } = await session.openFixture('user-card.component.js', {
+      at: "session.set|Value('card')",
+    });
+    const hover = await session.request(HoverRequest.type, { textDocument, position });
+    expect(hover.contents.value).toContain('(bridge action) session.setValue(newValue)');
+    expect(hover.contents.value).toContain('Declared in `src/global/session.bridge.js`.');
   });
 
   it('renames an action in its declaration and its uses', async () => {

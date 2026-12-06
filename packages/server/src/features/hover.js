@@ -1,6 +1,7 @@
 import { HoverRequest, MarkupKind } from 'vscode-languageserver/node';
 import { componentTags, readText } from '../completion/components.js';
 import { computeHover, toPlainText } from '../hover/hover.js';
+import { resolveImportAt } from '../navigation/modules.js';
 
 /**
  * @param {import('vscode-languageserver/node').ClientCapabilities} clientCapabilities
@@ -42,9 +43,10 @@ export const hoverFeature = {
         regions.parserFor(document.uri),
         core.languageMetadata(),
       ]);
+      const offset = document.offsetAt(position);
       const result = await computeHover({
         document,
-        offset: document.offsetAt(position),
+        offset,
         map,
         parser,
         metadata,
@@ -53,6 +55,17 @@ export const hoverFeature = {
         readText: (path) => readText(documents, path),
         explain: (code) => core.explain(code),
         diagnostics: context.diagnostics?.current(document) ?? [],
+        resolveImport: () =>
+          resolveImportAt({
+            document,
+            map: document.kind === 'component' || document.kind === 'page' ? map : null,
+            offset,
+            open: async (path) => {
+              const text = await readText(documents, path);
+              return text === null ? null : { text };
+            },
+            bridgeParser: async () => (await core.bridgeParser?.()) ?? null,
+          }),
       });
       if (!result) {
         return null;

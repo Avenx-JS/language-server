@@ -28,6 +28,8 @@
  *   in-memory `checkSource` yet. The compiler's Atlas / Rewind reports, its
  *   logger and the diagnostic catalogue are imported by file path, see
  *   {@link AvenxCore#checker} and `check.js`.
+ * - Bridges (navigation and hover, #14) are read with the compiler's
+ *   `BridgeParser.js`, imported by file path, see {@link AvenxCore#bridgeParser}.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -39,6 +41,31 @@ import { pathKey } from '../project/paths.js';
 import { Checker, CHECK_MODULES, OPTIONAL_CHECK_MODULES, RC1_BUILTIN_COMPONENTS } from './check.js';
 
 export const CONFIG_FILE_NAME = 'avenx.config.json';
+
+/** The compiler's bridge analysis, see {@link AvenxCore#bridgeParser}. */
+export const BRIDGE_PARSER_MODULE = 'lib/compiler/BridgeParser.js';
+
+/** The functions of `BridgeParser.js` the server uses; all must be there. */
+const BRIDGE_PARSER_FUNCTIONS = ['analyzeBridge', 'resolveBridgeSpecifier', 'memberParams', 'memberBodySpan'];
+
+/**
+ * @typedef {object} BridgeMember
+ * @property {string} name The member's name.
+ * @property {'state' | 'getter' | 'action' | 'property'} kind What declares it.
+ * @property {number} valueStart Offset of the member's name in the bridge source.
+ * @property {{ start: number, end: number } | null} [body] Of a getter or action.
+ */
+
+/**
+ * @typedef {object} BridgeParser
+ * @property {(filePath: string, source: string) => ({ name: string, members: BridgeMember[] } | null)} analyzeBridge
+ *   The bridge a module declares; null when it is not built on `bridge()`.
+ * @property {(fromFile: string, specifier: string) => string | null} resolveBridgeSpecifier
+ *   The `.bridge.js` file a relative specifier names; null for anything else.
+ * @property {(source: string, bodyStart: number) => string} memberParams The parameters of an action.
+ * @property {(source: string, valueStart: number) => { start: number, end: number } | null} memberBodySpan
+ *   The body of a getter or action.
+ */
 
 /** Compiler defaults for the options the project model reads. */
 export const CONFIG_DEFAULTS = Object.freeze({ srcDir: 'src', distDir: 'dist' });
@@ -323,6 +350,7 @@ export class AvenxCore {
     this._metadata = undefined;
     this._builtins = undefined;
     this._catalogue = undefined;
+    this._bridgeParser = undefined;
   }
 
   /**
@@ -390,6 +418,23 @@ export class AvenxCore {
   async checker() {
     this._checker ??= loadChecker(this.dir).catch(() => null);
     return this._checker;
+  }
+
+  /**
+   * The compiler's static analysis of bridge modules (`BridgeParser.js`),
+   * loaded on its own: it needs neither the rest of the compiler nor a build.
+   * @returns {Promise<BridgeParser | null>} Null when this version lacks it.
+   */
+  async bridgeParser() {
+    this._bridgeParser ??= import(pathToFileURL(join(this.dir, ...BRIDGE_PARSER_MODULE.split('/'))).href)
+      .then((module) => {
+        const functions = BRIDGE_PARSER_FUNCTIONS.map((name) => [name, module[name]]);
+        return functions.every(([, value]) => typeof value === 'function')
+          ? Object.freeze(Object.fromEntries(functions))
+          : null;
+      })
+      .catch(() => null);
+    return this._bridgeParser;
   }
 
   /**

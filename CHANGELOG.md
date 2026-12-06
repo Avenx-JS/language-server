@@ -39,7 +39,9 @@ it has one, else the one bundled with the server.
   state, computed values, actions and resources in expressions, `@css` style blocks and stylesheet names.
 - **Hover** for state, computed values, actions, components, tags, attributes and diagnostic codes in comments.
 - **Navigation**: definition, references, document highlights and implementation, across templates, stylesheets and
-  component files.
+  component files. Go to definition and hover also follow imports: bridges and their members (`session.signedIn` in a
+  template leads to the state key in `session.bridge.js`), guards, components and named exports, also from
+  `*.app.js`, bridges and guards.
 - **Rename** of state keys, actions, style blocks and components, including the component's files.
 - **Outline**: document and workspace symbols, folding ranges and selection ranges.
 - **Semantic tokens** for state keys, computed values, actions, resources, loop variables, components, control-flow

@@ -6,7 +6,9 @@
  * - a child component tag: its file, state and props;
  * - the block name of `@css name`: that block's rules from the companion stylesheet;
  * - a diagnostic code (`AVX_W29`, in comments too) and the diagnostics at the cursor: the
- *   `avenx explain` entry of their code.
+ *   `avenx explain` entry of their code;
+ * - an imported bridge (`session`), its members (`session.signedIn`) and other imports, also
+ *   in `*.app.js`, bridges and guards.
  */
 import { basename, relative, sep } from 'node:path';
 import { companionCssPath, isComponentTag, propsReadBy } from '../completion/components.js';
@@ -33,6 +35,8 @@ const BODY_LINES = 6;
  * @property {(code: string) => Promise<import('../avenx/adapter.js').CatalogueEntry | null>} explain
  *   The `avenx explain` entry of a code.
  * @property {ReadonlyArray<import('vscode-languageserver/node').Diagnostic>} diagnostics The document's current ones.
+ * @property {() => Promise<import('../navigation/modules.js').ResolvedImport | null>} [resolveImport]
+ *   The import-related name at the cursor and the module it leads to.
  */
 
 /**
@@ -86,9 +90,13 @@ async function hoverAt(context) {
     return entry ? { markdown: explanation(entry), start: code.start, end: code.end, codes: [entry.code] } : null;
   }
   if (document.kind !== 'component' && document.kind !== 'page') {
-    return null;
+    // JavaScript modules: their import statements.
+    return ['app', 'bridge', 'guard'].includes(document.kind) ? importHover(context) : null;
   }
   const hit = map.at(offset);
+  if (hit?.type === 'declaration' && hit.kind === 'import') {
+    return importHover(context);
+  }
 
   const block = styleBlockAt(text, hit, offset);
   if (block) {
@@ -114,10 +122,105 @@ async function hoverAt(context) {
       return null;
     }
     const owner = ownerOf(text.slice(hit.start, name.start));
-    if (owner === undefined || (owner === null && hit.type === 'actionBody')) {
-      return null; // a member of something else; bare names in actions are JavaScript's
+    // A member of something else, or a bare name in an action (JavaScript's):
+    // only an imported module (a bridge) may explain it.
+    const symbol =
+      owner === undefined || (owner === null && hit.type === 'actionBody')
+        ? null
+        : symbolHover(context, name.word, owner);
+    return symbol ? withRange(symbol, name) : importHover(context);
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Imports and bridges
+
+/**
+ * An import at the cursor: a bridge (`(bridge) session` with its members), a
+ * bridge member (`(bridge state) session.signedIn: boolean = false`), another
+ * module (`(import) Counter` and its file).
+ * @param {HoverContext} context
+ * @returns {Promise<HoverResult | null>}
+ */
+async function importHover(context) {
+  const resolved = await context.resolveImport?.();
+  if (!resolved?.path) {
+    return null;
+  }
+  const { reference, path, bridge, member } = resolved;
+  const file = `\`${displayPath(path, context.root)}\``;
+  const local = reference.binding?.local;
+  let markdown;
+  if (reference.member) {
+    markdown = member ? bridgeMemberHover(local, member, file) : null;
+  } else if (bridge) {
+    markdown = bridgeHover(local ?? bridge.name, bridge, file);
+  } else {
+    markdown = local ? sections(fence('ts', `(import) ${local}`), `From ${file}.`) : file;
+  }
+  return withRange(markdown, reference);
+}
+
+/**
+ * @param {string} local The name the component imports it under.
+ * @param {{ members: import('../navigation/modules.js').BridgeMemberInfo[] }} bridge
+ * @param {string} file
+ * @returns {string}
+ */
+function bridgeHover(local, bridge, file) {
+  const names = (kind, suffix = '') =>
+    bridge.members.filter((member) => member.kind === kind).map((member) => `\`${member.name}${suffix}\``);
+  const groups = [
+    ['State', names('state')],
+    ['Getters', names('getter')],
+    ['Actions', names('action', '()')],
+  ]
+    .filter(([, list]) => list.length)
+    .map(([label, list]) => `**${label}:** ${list.join(', ')}`);
+  return sections(fence('ts', `(bridge) ${local}`), `Shared state from ${file}.`, groups.join('  \n'));
+}
+
+/**
+ * @param {string} local
+ * @param {import('../navigation/modules.js').BridgeMemberInfo} member
+ * @param {string} file
+ * @returns {string}
+ */
+function bridgeMemberHover(local, member, file) {
+  const name = `${local}.${member.name}`;
+  let signature;
+  if (member.kind === 'state') {
+    const type = member.jsdoc?.type ?? literalType(member.value);
+    signature = `(bridge state) ${name}${type ? `: ${type}` : ''}${member.value ? ` = ${member.value}` : ''}`;
+  } else if (member.kind === 'getter') {
+    signature = `(bridge getter) ${name}`;
+  } else if (member.kind === 'action') {
+    signature = `(bridge action) ${name}(${member.params ?? ''})`;
+  } else {
+    signature = `(bridge) ${name}`;
+  }
+  return sections(fence('ts', signature), member.jsdoc?.description, `Declared in ${file}.`);
+}
+
+/**
+ * The type of a JavaScript literal as written in a bridge's `state`; null for
+ * anything that is not a literal (`new Map()`, a call).
+ * @param {string | null} value
+ * @returns {string | null}
+ */
+export function literalType(value) {
+  if (!value) return null;
+  if (/^(['"`])[\s\S]*\1$/.test(value)) return 'string';
+  if (value === 'true' || value === 'false') return 'boolean';
+  if (value === 'null') return 'null';
+  if (/^-?\.?\d/.test(value) && !Number.isNaN(Number(value.replace(/_/g, '')))) return 'number';
+  if (value.startsWith('[') || value.startsWith('{')) {
+    try {
+      return typeOf(JSON.parse(value));
+    } catch {
+      return value.startsWith('[') ? 'unknown[]' : 'object';
     }
-    return withRange(symbolHover(context, name.word, owner), name);
   }
   return null;
 }

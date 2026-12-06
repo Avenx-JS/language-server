@@ -1,15 +1,19 @@
 /**
  * Definition, references, highlights and implementation across files: a
- * component and its companion stylesheet, and every template of the project
- * that uses a component.
+ * component and its companion stylesheet, every template of the project that
+ * uses a component, and the modules a file imports (bridges, guards,
+ * components; see `modules.js`).
  */
 import { DocumentHighlightKind } from 'vscode-languageserver/node';
 import { companionCssPath, componentTags } from '../completion/components.js';
 import { Project } from '../project/project.js';
 import { pathKey, pathToUri, uriToPath } from '../project/paths.js';
+import { exportLocation, resolveImportAt } from './modules.js';
 import { LOCAL_KINDS, occurrencesIn, symbolAt } from './symbols.js';
 
 const SOURCE_KINDS = new Set(['component', 'page']);
+/** Files whose imports lead somewhere. */
+const MODULE_KINDS = new Set(['component', 'page', 'app', 'bridge', 'guard']);
 const STYLESHEET_KINDS = new Set(['componentCss', 'pageCss']);
 
 /** The start of a file, where a location for a whole file points. */
@@ -50,7 +54,7 @@ export class Navigator {
   async definition(uri, position) {
     const context = await this.symbolContext(uri, position);
     if (!context) {
-      return null;
+      return this.moduleDefinition(uri, position);
     }
     const { symbol } = context;
     if (symbol.kind === 'component') {
@@ -121,6 +125,48 @@ export class Navigator {
     const cssPath = path && companionCssPath(path);
     const css = cssPath && (await this.open(cssPath));
     return css ? [{ uri: css.uri, range: FILE_START }] : null;
+  }
+
+  /**
+   * Go to definition through an import, in components, pages, `*.app.js`,
+   * bridges and guards: from the specifier to the module, from a binding or a
+   * use of it to what the module exports, from a bridge member
+   * (`session.signedIn`) to its declaration in the bridge.
+   * @param {string} uri
+   * @param {import('vscode-languageserver/node').Position} position
+   * @returns {Promise<import('vscode-languageserver/node').Location[] | null>}
+   */
+  async moduleDefinition(uri, position) {
+    const document = this._documents.get(uri);
+    if (!document || !MODULE_KINDS.has(document.kind)) {
+      return null;
+    }
+    const map = SOURCE_KINDS.has(document.kind) ? await this._regions.regionsOf(document) : null;
+    const resolved = await resolveImportAt({
+      document,
+      map,
+      offset: document.offsetAt(position),
+      open: (path) => this.open(path),
+      bridgeParser: () => this.bridgeParser(uri),
+    });
+    if (!resolved?.target) {
+      return null;
+    }
+    const { reference, target, member } = resolved;
+    if (reference.member) {
+      return member ? [{ uri: target.uri, range: target.rangeAt(member.start, member.end) }] : null;
+    }
+    const at = reference.binding ? exportLocation(target.text, reference.binding.imported) : null;
+    return [{ uri: target.uri, range: at ? target.rangeAt(at.start, at.end) : FILE_START }];
+  }
+
+  /**
+   * @param {string} uri
+   * @returns {Promise<import('../avenx/adapter.js').BridgeParser | null>} Of the file's project's avenx-core.
+   */
+  async bridgeParser(uri) {
+    const core = this._projects.projectFor(uri)?.core ?? (await this._cores.bundled());
+    return (await core.bridgeParser?.()) ?? null;
   }
 
   // ---- shared with rename ----

@@ -169,6 +169,27 @@ describe('loadAvenxCore', () => {
     expect(await a.prettierPlugin()).toEqual({ name: 'plugin' });
     expect(await b.prettierPlugin()).toBeNull();
   });
+
+  it('loads the bridge analysis on demand and yields null when it is missing or incomplete', async () => {
+    const complete = installCore('c', {
+      files: {
+        'tooling.js': WORKSPACE_TOOLING,
+        'lib/compiler/BridgeParser.js':
+          'export const analyzeBridge = () => null;\nexport const resolveBridgeSpecifier = () => null;\n' +
+          'export const memberParams = () => "";\nexport const memberBodySpan = () => null;\n',
+      },
+    });
+    const incomplete = installCore('d', {
+      files: { 'tooling.js': WORKSPACE_TOOLING, 'lib/compiler/BridgeParser.js': 'export const analyzeBridge = 1;\n' },
+    });
+    const load = (dir) => loadAvenxCore({ dir, version: '1.5.0', source: 'workspace' });
+    const parser = await (await load(complete)).bridgeParser();
+    expect(Object.keys(parser)).toEqual(['analyzeBridge', 'resolveBridgeSpecifier', 'memberParams', 'memberBodySpan']);
+    expect(await (await load(incomplete)).bridgeParser()).toBeNull();
+    expect(await (await load(installCore('e'))).bridgeParser()).toBeNull();
+    // The bundled avenx-core has it.
+    expect(await (await new AvenxCoreResolver().bundled()).bridgeParser()).not.toBeNull();
+  });
 });
 
 describe('AvenxCoreResolver', () => {

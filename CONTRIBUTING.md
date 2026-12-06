@@ -89,8 +89,10 @@ All paths are below `packages/server/`.
 ### The fixture project
 
 `test/fixtures/basic-project` was created with `avenx init`, `avenx generate component counter`,
-`avenx generate component user-card` and `avenx generate page home` (`.vscode/` and `dist/` removed, a route for `Home`
-added). Every file that `avenx check` reports something for is marked as broken:
+`avenx generate component user-card`, `avenx generate page home`, `avenx generate bridge session` and
+`avenx generate guard auth` (`.vscode/` and `dist/` removed). Added by hand: the routes in `main.app.js` (one guarded by
+`AuthGuard`), `<Counter />` and `<UserCard />` on the home page, and the use of the `session` bridge in `UserCard`.
+Every file that `avenx check` reports something for is marked as broken:
 
 | File                                                      | Reports                                |
 | --------------------------------------------------------- | -------------------------------------- |
