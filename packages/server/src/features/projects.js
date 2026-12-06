@@ -14,7 +14,7 @@ import {
 export const WATCHERS = [
   { globPattern: '**/avenx.config.json' },
   { globPattern: '**/*', kind: WatchKind.Create | WatchKind.Delete },
-  // Edits outside the editor of a file whose companion is open (#10).
+  // Edits outside the editor of a file whose companion is open (#9).
   { globPattern: '**/*.{component,page}.{js,css}', kind: WatchKind.Change },
 ];
 

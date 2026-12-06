@@ -21,10 +21,10 @@
  *   `collectComponentNames`: every `*.component.js` below `srcDir`, every
  *   `*.page.js` below `srcDir/pages`). avenx-core's `findRegisteredComponents`
  *   returns names only, scans `src/components` only and caches for 2 s.
- * - The region model (#7) reads markup with avenx-core's own lexer and
+ * - The region model (#6) reads markup with avenx-core's own lexer and
  *   declaration scanner (`tokenizeMarkup`, `scanTags`, …). No entry point
  *   exports them, so they are imported by file path, see {@link MarkupParser}.
- * - Diagnostics (#8) run the `avenx check` pipeline on editor text: there is no
+ * - Diagnostics (#7) run the `avenx check` pipeline on editor text: there is no
  *   in-memory `checkSource` yet. The compiler's Atlas / Rewind reports, its
  *   logger and the diagnostic catalogue are imported by file path, see
  *   {@link AvenxCore#checker} and `check.js`.

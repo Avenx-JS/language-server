@@ -145,22 +145,22 @@ and `startInProcess` (`test/helpers/lsp.js`) instead.
 
 Link the protocol tests from the feature's issue (and its pull request).
 
-| Feature                   | Protocol tests                                                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Document sync             | `test/documents/sync.test.js`                                                                                             |
-| Projects                  | `test/project/projects.feature.test.js`                                                                                   |
-| Settings                  | `test/settings.test.js`                                                                                                   |
-| Diagnostics               | `test/diagnostics/diagnostics.feature.test.js`, `test/protocol/basic-project.test.js`, `test/protocol/cli-parity.test.js` |
-| Completion                | `test/completion/completion.feature.test.js`, `test/protocol/basic-project.test.js`                                       |
-| Hover                     | `test/hover/hover.feature.test.js`, `test/protocol/basic-project.test.js`                                                 |
-| Definition, references    | `test/navigation/navigation.feature.test.js`, `test/protocol/basic-project.test.js`                                       |
-| Rename                    | `test/navigation/rename.feature.test.js`, `test/protocol/basic-project.test.js`                                           |
-| Outline, symbols, folding | `test/outline/outline.feature.test.js`, `test/protocol/basic-project.test.js`                                             |
-| Semantic tokens           | `test/highlighting/semanticTokens.feature.test.js`, `test/protocol/basic-project.test.js`                                 |
-| Formatting                | `test/formatting/formatting.feature.test.js`                                                                              |
-| Code actions              | `test/codeActions/codeActions.feature.test.js`, `test/protocol/basic-project.test.js`                                     |
-| Status (`avenx/status`)   | `test/status.test.js`                                                                                                     |
-| Lifecycle, transports     | `test/lifecycle.e2e.test.js`, `test/protocol/stdio.e2e.test.js`                                                           |
+| Feature                   | Issues        | Protocol tests                                                                                                            |
+| ------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Lifecycle, transports     | #2            | `test/lifecycle.e2e.test.js`, `test/protocol/stdio.e2e.test.js`                                                           |
+| Document sync             | #3            | `test/documents/sync.test.js`                                                                                             |
+| Projects                  | #4            | `test/project/projects.feature.test.js`                                                                                   |
+| Diagnostics               | #7, #8, #9    | `test/diagnostics/diagnostics.feature.test.js`, `test/protocol/basic-project.test.js`, `test/protocol/cli-parity.test.js` |
+| Completion                | #10, #11, #12 | `test/completion/completion.feature.test.js`, `test/protocol/basic-project.test.js`                                       |
+| Hover                     | #13           | `test/hover/hover.feature.test.js`, `test/protocol/basic-project.test.js`                                                 |
+| Definition, references    | #14           | `test/navigation/navigation.feature.test.js`, `test/protocol/basic-project.test.js`                                       |
+| Rename                    | #15           | `test/navigation/rename.feature.test.js`, `test/protocol/basic-project.test.js`                                           |
+| Outline, symbols, folding | #16           | `test/outline/outline.feature.test.js`, `test/protocol/basic-project.test.js`                                             |
+| Semantic tokens           | #17           | `test/highlighting/semanticTokens.feature.test.js`, `test/protocol/basic-project.test.js`                                 |
+| Formatting                | #18           | `test/formatting/formatting.feature.test.js`                                                                              |
+| Code actions              | #19           | `test/codeActions/codeActions.feature.test.js`, `test/protocol/basic-project.test.js`                                     |
+| Settings                  | #23           | `test/settings.test.js`                                                                                                   |
+| Status (`avenx/status`)   | —             | `test/status.test.js`                                                                                                     |
 
 A new feature adds a row here and at least one test to `test/protocol/basic-project.test.js`.
 

@@ -18,9 +18,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
     enable: true,
     /** Delay between the last edit and the check, in ms. */
     debounceMs: 150,
-    /** Accessibility checks of `findAccessibilityIssues` (#9). */
+    /** Accessibility checks of `findAccessibilityIssues` (#8). */
     accessibility: true,
-    /** Component tag casing checks of `findInvalidComponentTags` (#9). */
+    /** Component tag casing checks of `findInvalidComponentTags` (#8). */
     componentTagNaming: true,
   }),
   completion: Object.freeze({

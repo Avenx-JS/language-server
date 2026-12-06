@@ -51,7 +51,7 @@ it('finds something to compare', () => {
 it('reports the same diagnostics as avenx check --json', () => {
   // Diagnostics without a file have no place in an editor.
   const expected = report.diagnostics.filter((diagnostic) => diagnostic.file).map(key);
-  // The static checks of avenx-core/tooling (#9) are not part of avenx check.
+  // The static checks of avenx-core/tooling (#8) are not part of avenx check.
   const actual = reported.filter((diagnostic) => diagnostic.code?.startsWith('AVX_')).map(key);
   expect(actual.sort()).toEqual(expected.sort());
 });

@@ -35,7 +35,7 @@ export const SNIPPETS = {
   slot: '<slot>$0</slot>',
 };
 
-/** Tags whose open tag gets its closing tag added when typing `>` (#11). */
+/** Tags whose open tag gets its closing tag added when typing `>` (#10). */
 export const AUTO_CLOSED_TAGS = new Set([
   'action',
   'resource',

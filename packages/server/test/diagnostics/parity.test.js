@@ -1,4 +1,4 @@
-// Acceptance check of #8: for every avenx-js test fixture, the server reports
+// Acceptance check of #7: for every avenx-js test fixture, the server reports
 // the same codes and lines as `avenx check --json`.
 //
 // Opt-in, it needs an avenx-js checkout:
@@ -89,7 +89,7 @@ describe.skipIf(!AVENX_JS_DIR)('parity with avenx check --json', () => {
         }
         for (const path of files) {
           for (const record of service.recordsFor(pathToFileURL(path).href)) {
-            // The static checks of avenx-core/tooling (#9) are not part of avenx check.
+            // The static checks of avenx-core/tooling (#8) are not part of avenx check.
             if (record.origin !== 'lint') {
               actual.push(key(record.file, record.code, record.line));
             }
