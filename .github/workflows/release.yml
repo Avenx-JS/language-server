@@ -1,0 +1,179 @@
+# Publishes avenx-language-server to npm when a version tag is pushed
+# (v0.1.0, or v0.2.0-next.0 for a pre-release under the dist-tag "next"),
+# then creates the GitHub release: the CHANGELOG section of the version
+# followed by the merged pull requests (.github/release.yml).
+#
+# The npm token lives only in the "npm" environment, whose required reviewers
+# approve each publish. See "Releasing" in CONTRIBUTING.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+# One release at a time; a release in progress is never cancelled.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the release
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      dist-tag: ${{ steps.check.outputs.dist-tag }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Only what is on main is released.
+      - name: Check that the tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main."
+            exit 1
+          fi
+
+      # Tag = package version, CHANGELOG section, compatibility matrix row.
+      - name: Check version, CHANGELOG and compatibility matrix
+        id: check
+        run: node scripts/release.js check "$GITHUB_REF_NAME" --github-output
+
+  # The same gates as CI, on the tagged commit.
+  test:
+    name: Test + coverage (Node ${{ matrix.node-version }})
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        node-version: [18, 20, 22]
+
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests with coverage
+        run: npm run test:coverage
+
+      - name: Lint and check formatting
+        if: matrix.node-version == 22
+        run: npm run lint && npm run format:check
+
+  publish:
+    name: Publish to npm (${{ needs.check.outputs.dist-tag }})
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    # Required reviewers approve here; NPM_TOKEN is a secret of this
+    # environment only.
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/avenx-language-server/v/${{ needs.check.outputs.version }}
+    permissions:
+      contents: read
+      # npm provenance: the package is signed with this workflow's identity.
+      id-token: write
+
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org/
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Re-running a release whose publish went through must not fail.
+      - name: Check whether this version is already published
+        id: published
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          if npm view "avenx-language-server@$VERSION" version >/dev/null 2>&1; then
+            echo "avenx-language-server@$VERSION is already on npm; skipping."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish
+        if: steps.published.outputs.exists == 'false'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DIST_TAG: ${{ needs.check.outputs.dist-tag }}
+        run: npm publish --workspace packages/server --provenance --access public --tag "$DIST_TAG"
+
+  github-release:
+    name: GitHub release
+    needs: [check, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Write the release notes from CHANGELOG.md
+        run: node scripts/release.js check "$GITHUB_REF_NAME" --notes "$RUNNER_TEMP/notes.md"
+
+      # --generate-notes appends the merged pull requests since the previous
+      # release, grouped by .github/release.yml.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "The release $GITHUB_REF_NAME exists already."
+            exit 0
+          fi
+          flags=()
+          if [ "$PRERELEASE" = "true" ]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            --verify-tag \
+            --title "avenx-language-server $GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --generate-notes \
+            "${flags[@]}"

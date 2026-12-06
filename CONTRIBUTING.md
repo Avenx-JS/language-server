@@ -26,7 +26,8 @@ contribution, whether it's code, documentation, bug reports, or ideas, helps imp
 | Path               | Contents                                                      |
 | ------------------ | ------------------------------------------------------------- |
 | `packages/server/` | The `avenx-language-server` package (`bin/`, `src/`, `test/`) |
-| `.github/`         | CI workflow, Dependabot, issue and PR templates               |
+| `.github/`         | CI and release workflows, Dependabot, issue and PR templates  |
+| `scripts/`         | `release.js`, the checks the release workflow runs            |
 
 ## Local Development Workflow
 
@@ -178,6 +179,60 @@ Contributors work on Linux, macOS and Windows. Rules carried over from avenx-js:
 - Assert paths and URIs with forward slashes; LSP URIs are always `file:///...`.
 - Accept `\r\n` when a regex reads a checked-out file.
 - Spawn Node scripts with `process.execPath`, not `node` or a `.cmd` shim.
+
+## Releasing
+
+The server is released from this repository to npm; the VS Code extension from
+[Avenx-JS/vscode-extension](https://github.com/Avenx-JS/vscode-extension), whose releases each pin a server version.
+Versions follow [SemVer](https://semver.org/); before 1.0, a minor release may change what clients rely on, and
+[CHANGELOG.md](CHANGELOG.md) says how to migrate.
+
+### A release
+
+1. **Release pull request.** On a branch from `main`:
+   - `npm version 0.1.0 -w packages/server --no-git-tag-version` (updates `package-lock.json` too);
+   - in [CHANGELOG.md](CHANGELOG.md), rename `## [Unreleased]` to `## [0.1.0] - YYYY-MM-DD`, start a new empty
+     `## [Unreleased]` above it and update the links at the end;
+   - in the [compatibility matrix](README.md#compatibility), add a row `0.1.0` with the `avenx-core` range of
+     `packages/server/package.json` and the version it was tested with.
+
+   Label it `skip-changelog` so it does not show up in its own release notes.
+
+2. **Tag the merge commit** on `main`:
+
+   ```bash
+   git tag v0.1.0 && git push origin v0.1.0
+   ```
+
+3. **[`release.yml`](.github/workflows/release.yml)** then:
+   - checks that the tag is on `main`, names the version in `packages/server/package.json`, and that CHANGELOG.md and
+     the matrix have it (`node scripts/release.js check v0.1.0` runs the same check locally);
+   - runs the tests with coverage on Node.js 18, 20 and 22, lint and format;
+   - waits for a reviewer of the `npm` environment to approve, then publishes with
+     [provenance](https://docs.npmjs.com/generating-provenance-statements) under the dist-tag `latest`;
+   - creates the GitHub release: the CHANGELOG section, then the pull requests merged since the previous release,
+     grouped by label ([`.github/release.yml`](.github/release.yml)).
+
+   A failed run can be re-run: a version that is already on npm, or a release that already exists, is skipped.
+
+4. **Extension.** Raise the pinned server version in the extension and release it (see its README).
+
+### Pre-releases
+
+For testing with `avenx-core` release candidates, release a pre-release version the same way: `0.2.0-next.0`, tag
+`v0.2.0-next.0`. It is published under the dist-tag `next` (`npm i avenx-language-server@next`), never under `latest`,
+and its GitHub release is marked as a pre-release. Its CHANGELOG section and matrix row name the release candidate it
+supports. The extension ships it as a VS Code pre-release.
+
+### Setup (once, by a repository admin)
+
+- **Environment `npm`** (Settings → Environments): required reviewers (the maintainers), deployment branches and tags
+  limited to `v*` tags. Add the secret `NPM_TOKEN` there, an npm granular access token that may publish
+  `avenx-language-server`, and nowhere else (not as a repository or organization secret).
+- **Labels** for the release notes: `type: feature`, `type: bug`, `type: performance`, `type: docs`, `type: quality`,
+  `type: chore`, `breaking` and `skip-changelog`.
+- Optionally, once the package exists, configure [trusted publishing](https://docs.npmjs.com/trusted-publishers) for
+  `release.yml` on npmjs.com and delete the token.
 
 ## Pull requests
 

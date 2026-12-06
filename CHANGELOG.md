@@ -1,0 +1,59 @@
+# Changelog
+
+All notable changes to `avenx-language-server` are recorded here. The VS Code extension has its own changelog in
+[Avenx-JS/vscode-extension](https://github.com/Avenx-JS/vscode-extension).
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). The server is pre-1.0, so under SemVer a minor release may
+change behaviour a client relies on (a setting, a capability, the `avenx/status` result); every such change is listed
+below with its migration. Which `avenx-core` versions each release supports is in the
+[compatibility matrix](README.md#compatibility).
+
+A release section is what the GitHub release of its tag opens with; the release then lists the merged pull requests
+(see "Releasing" in [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+## [Unreleased]
+
+First release. The server analyses Avenx projects with `avenx-core` `^1.0.0-rc.1`: the project's own installation when
+it has one, else the one bundled with the server.
+
+### Added — the server
+
+- **`avenx-language-server`**, an npm package with a binary of the same name. It speaks LSP over `--stdio` (the
+  default), `--node-ipc` and `--socket=<port>`; `--version` prints the server version and the
+  `avenx-core` it would use for the current directory. Node.js 18 or later.
+- **Projects** are found by their `avenx.config.json`, in every workspace folder and below. Components, pages, bridges
+  and guards are registered per project and kept up to date from file-watcher events. `avenx.config.json` is checked
+  against the schema of `avenx-core`.
+- **`avenx/status`**, a request for clients: the server version and, per project, the `avenx-core` in use and where it
+  comes from.
+- **Editor guides** for Neovim, Zed, Helix, Sublime Text and JetBrains IDEs (LSP4IJ) in `docs/editors/`.
+
+### Added — language features
+
+- **Diagnostics** of `avenx check` while typing, pushed or pulled (`textDocument/diagnostic`), placed on the exact
+  element or expression where `avenx-core` says which. Unit checks run per keystroke; checks that need the whole
+  application run in a worker thread and are cancelled when the text changes again. The static checks of
+  `avenx-core/tooling` (accessibility, component-tag naming) are reported too.
+- **Completion** of declaration tags, template blocks (`@if`, `@for`, …), HTML and component tags and their attributes,
+  state, computed values, actions and resources in expressions, `@css` style blocks and stylesheet names.
+- **Hover** for state, computed values, actions, components, tags, attributes and diagnostic codes in comments.
+- **Navigation**: definition, references, document highlights and implementation, across templates, stylesheets and
+  component files.
+- **Rename** of state keys, actions, style blocks and components, including the component's files.
+- **Outline**: document and workspace symbols, folding ranges and selection ranges.
+- **Semantic tokens** for state keys, computed values, actions, resources, loop variables, components, control-flow
+  blocks, style blocks and directives.
+- **Formatting** with Prettier and the `avenx-core` plugin, honouring the project's Prettier configuration.
+- **Code actions**: quick fixes for diagnostics (declare a missing state key or action, create a missing style block,
+  fix a component tag's casing, turn a warning off in `avenx.config.json`, …) and the refactorings "Extract into
+  `<computed>`" and "Extract into component".
+
+### Added — settings
+
+- `avenx.diagnostics.enable`, `avenx.diagnostics.debounceMs`, `avenx.diagnostics.accessibility`,
+  `avenx.diagnostics.componentTagNaming`, `avenx.completion.snippets` and `avenx.format.enable`, read per workspace
+  folder through `workspace/configuration` and applied without a restart. See the
+  [server README](packages/server/README.md#settings).
+
+[Unreleased]: https://github.com/Avenx-JS/language-server/commits/main

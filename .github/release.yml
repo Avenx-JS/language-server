@@ -1,0 +1,34 @@
+# Groups the merged pull requests in generated release notes
+# (gh release create --generate-notes, see workflows/release.yml) by label.
+changelog:
+  exclude:
+    labels:
+      - 'skip-changelog'
+    authors:
+      - dependabot
+  categories:
+    - title: Breaking changes
+      labels:
+        - 'breaking'
+    - title: Features
+      labels:
+        - 'type: feature'
+        - 'enhancement'
+    - title: Fixes
+      labels:
+        - 'type: bug'
+        - 'bug'
+    - title: Performance
+      labels:
+        - 'type: performance'
+    - title: Documentation
+      labels:
+        - 'type: docs'
+        - 'documentation'
+    - title: Tests, infrastructure and maintenance
+      labels:
+        - 'type: quality'
+        - 'type: chore'
+    - title: Other changes
+      labels:
+        - '*'

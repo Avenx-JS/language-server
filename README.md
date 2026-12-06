@@ -18,6 +18,21 @@ Editor support for [Avenx-JS](https://github.com/Avenx-JS/avenx-js) projects thr
   [JetBrains (LSP4IJ)](docs/editors/jetbrains.md); file types, options and settings are in the
   [overview](docs/editors/README.md).
 
+## Compatibility
+
+Which `avenx-core` versions each server release supports. The server analyses a project with the project's own
+`avenx-core`; outside the supported range it still does, but warns. Without one it uses the `avenx-core` it bundles
+("Tested with"). Which server each VS Code extension release ships is in the
+[extension README](https://github.com/Avenx-JS/vscode-extension/tree/master/extensions/avenx-vscode#compatibility).
+
+| avenx-language-server | avenx-core    | Tested with  |
+| --------------------- | ------------- | ------------ |
+| `main` (unreleased)   | `^1.0.0-rc.1` | `1.0.0-rc.1` |
+
+Releases follow [SemVer](https://semver.org/); changes are listed in [CHANGELOG.md](CHANGELOG.md). Pre-releases
+(`0.2.0-next.0`) are published under the npm dist-tag `next` (`npm i avenx-language-server@next`), for testing with
+`avenx-core` release candidates.
+
 ## Goal
 
 Any LSP-capable editor (VS Code, Neovim, Zed, Helix, JetBrains via an LSP plugin) should get the same diagnostics,
