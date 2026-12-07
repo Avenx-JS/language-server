@@ -55,7 +55,7 @@ This is an npm workspaces monorepo:
 
 ## Development
 
-Requires Node.js 18 or later. Linting needs Node.js 22.13 or later (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+Requires Node.js 20.19 or later. Linting needs Node.js 22.22.2 or later (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ```bash
 npm install

@@ -21,7 +21,7 @@ it has one, else the one bundled with the server.
 
 - **`avenx-language-server`**, an npm package with a binary of the same name. It speaks LSP over `--stdio` (the
   default), `--node-ipc` and `--socket=<port>`; `--version` prints the server version and the
-  `avenx-core` it would use for the current directory. Node.js 18 or later.
+  `avenx-core` it would use for the current directory. Node.js 20 or later.
 - **Projects** are found by their `avenx.config.json`, in every workspace folder and below. Components, pages, bridges
   and guards are registered per project and kept up to date from file-watcher events. `avenx.config.json` is checked
   against the schema of `avenx-core`.

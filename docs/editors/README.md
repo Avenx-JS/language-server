@@ -27,7 +27,7 @@ The editor starts the server as:
 avenx-language-server --stdio
 ```
 
-Requires Node.js 18 or later on `PATH`. On Windows npm installs a shim, `avenx-language-server.cmd`. If an editor
+Requires Node.js 20 or later on `PATH`. On Windows npm installs a shim, `avenx-language-server.cmd`. If an editor
 cannot start the shim, start the script with Node instead:
 
 ```bash

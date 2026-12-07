@@ -58,8 +58,8 @@ contribution, whether it's code, documentation, bug reports, or ideas, helps imp
    npm run format        # or: npm run format:check
    ```
 
-   The ESLint and Prettier configuration is shared with avenx-js. ESLint 10 and `eslint-plugin-jsdoc` need
-   **Node.js 22.13 or later**; the server itself and its tests run on Node.js 18 and later.
+   The ESLint and Prettier configuration is shared with avenx-js. `eslint-plugin-jsdoc` needs **Node.js 22.22.2 or
+   later**; the tests need Node.js 20.19 or later (Vitest 4), and the server itself runs on Node.js 20 and later.
 
 5. **Try a change in VS Code.** This needs the [Avenx extension](https://github.com/Avenx-JS/vscode-extension)
    (`avenx-js.avenx`). Without it, VS Code opens `*.component.js` and `*.page.js` files, the fixtures in
@@ -85,7 +85,7 @@ contribution, whether it's code, documentation, bug reports, or ideas, helps imp
 
 Every push to `main` and every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 
-- **Test + coverage** on Node.js 18, 20 and 22
+- **Test + coverage** on Node.js 20, 22 and 24
 - **Lint + format** on Node.js 22
 - **CI passed**: an aggregate check that fails if any of the above fails. This is the check required for merging.
 
@@ -271,7 +271,7 @@ Versions follow [SemVer](https://semver.org/); before 1.0, a minor release may c
 3. **[`release.yml`](.github/workflows/release.yml)** then:
    - checks that the tag is on `main`, names the version in `packages/server/package.json`, and that CHANGELOG.md and
      the matrix have it (`node scripts/release.js check v0.1.0` runs the same check locally);
-   - runs the tests with coverage on Node.js 18, 20 and 22, lint and format;
+   - runs the tests with coverage on Node.js 20, 22 and 24, lint and format;
    - waits for a reviewer of the `npm` environment to approve, then publishes with
      [provenance](https://docs.npmjs.com/generating-provenance-statements) under the dist-tag `latest`;
    - creates the GitHub release: the CHANGELOG section, then the pull requests merged since the previous release,

@@ -4,10 +4,14 @@ export default defineConfig({
   test: {
     include: ['packages/*/test/**/*.test.js'],
     environment: 'node',
+    // Many tests start the server, its check worker or TypeScript, so a test
+    // file is far from one core's work. Vitest 4's default (all cores but one)
+    // overloads the machine and turns the slowest of them into timeouts.
+    maxWorkers: '50%',
     coverage: {
       provider: 'v8',
-      // Files below `include` that no test loads count as uncovered (the
-      // default in Vitest 3; Vitest 4 removed the `all` option and always does).
+      // Files below `include` that no test loads count as uncovered (Vitest 4
+      // always does; it has no `all` option).
       //
       // bin/ stays a thin wrapper around src/ and is exercised by a spawn test,
       // which v8 cannot instrument across processes.

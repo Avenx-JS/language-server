@@ -19,12 +19,6 @@ updates:
         update-types:
           - minor
           - patch
-    # vitest 4+ and @vitest/coverage-v8 4+ drop Node 18, which we still support (NFR-4).
-    ignore:
-      - dependency-name: vitest
-        update-types: ['version-update:semver-major']
-      - dependency-name: '@vitest/coverage-v8'
-        update-types: ['version-update:semver-major']
     commit-message:
       prefix: chore
       include: scope

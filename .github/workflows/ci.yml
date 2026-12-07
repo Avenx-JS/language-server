@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [18, 20, 22]
+        node-version: [20, 22, 24]
 
     steps:
       - name: Code checkout
@@ -50,9 +50,9 @@ jobs:
           path: coverage/
           retention-days: 14
 
-  # ESLint 10 and eslint-plugin-jsdoc 63 (shared with avenx-js) need
-  # Node >= 22.13, so linting runs once on Node 22. The linted source is the
-  # same on every Node version.
+  # eslint-plugin-jsdoc 65 (shared with avenx-js) needs Node >= 22.22.2, so
+  # linting runs once on Node 22. The linted source is the same on every Node
+  # version.
   lint:
     name: Lint + format
     runs-on: ubuntu-latest
