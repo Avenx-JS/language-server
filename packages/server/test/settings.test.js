@@ -29,7 +29,7 @@ describe('resolveSettings', () => {
 
   it('has the defaults of #23', () => {
     expect(DEFAULT_SETTINGS).toEqual({
-      diagnostics: { enable: true, debounceMs: 150, accessibility: true, componentTagNaming: true },
+      diagnostics: { enable: true, debounceMs: 150, accessibility: true, componentTagNaming: true, typeCheck: 'off' },
       completion: { snippets: true },
       format: { enable: true },
     });
@@ -37,7 +37,13 @@ describe('resolveSettings', () => {
 
   it('reads every setting', () => {
     const raw = {
-      diagnostics: { enable: false, debounceMs: 0, accessibility: false, componentTagNaming: false },
+      diagnostics: {
+        enable: false,
+        debounceMs: 0,
+        accessibility: false,
+        componentTagNaming: false,
+        typeCheck: 'error',
+      },
       completion: { snippets: false },
       format: { enable: false },
     };
@@ -49,6 +55,13 @@ describe('resolveSettings', () => {
       expect(resolveSettings({ diagnostics: { debounceMs } }).diagnostics.debounceMs).toBe(150);
     }
     expect(resolveSettings({ diagnostics: { debounceMs: 1200 } }).diagnostics.debounceMs).toBe(1200);
+  });
+
+  it('takes typeCheck off for an unknown level', () => {
+    for (const typeCheck of ['on', true, 1, null]) {
+      expect(resolveSettings({ diagnostics: { typeCheck } }).diagnostics.typeCheck).toBe('off');
+    }
+    expect(resolveSettings({ diagnostics: { typeCheck: 'warning' } }).diagnostics.typeCheck).toBe('warning');
   });
 
   it('knows only the new names: old ones are resolved by the client', () => {

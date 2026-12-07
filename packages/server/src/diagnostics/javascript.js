@@ -10,6 +10,8 @@
  */
 import { pathKey } from '../project/paths.js';
 import { computeLineStarts } from '../documents/positions.js';
+import { isSuppressed } from '../javascript/suppressed.js';
+import { FRAME_PREFIX } from '../javascript/virtualFile.js';
 import { positionOf } from './place.js';
 
 /** The server's code for a body that does not parse; avenx-core has none. */
@@ -23,6 +25,7 @@ export const ACTION_SYNTAX_DOCS_URL =
  * @typedef {import('../avenx/check.js').CheckRecord & {
  *   origin: 'javascript',
  *   docsUrl: string,
+ *   source?: string,
  * }} JavaScriptRecord
  */
 
@@ -205,5 +208,69 @@ function errorOffsets(records, filePath, text) {
   return errors.map((record) => {
     const lineStart = starts[Math.min(Math.max(record.line - 1, 0), starts.length - 1)];
     return lineStart + (Number.isFinite(record.column) && record.column >= 1 ? record.column - 1 : 0);
+  });
+}
+
+// ---- type errors (#39) ----
+
+/** The `source` of type-check diagnostics, so users can tell them from avenx-core's. */
+export const TYPE_CHECK_SOURCE = 'avenx(ts)';
+
+/** Where the type check and its suppressed codes are documented. */
+export const TYPE_CHECK_DOCS_URL =
+  'https://github.com/Avenx-JS/language-server/tree/main/packages/server#type-checking';
+
+/**
+ * TypeScript's type errors in the action bodies and expressions of a
+ * component (`avenx.diagnostics.typeCheck`, #39), from the project's
+ * JavaScript service: semantic diagnostics of the generated file whose range
+ * maps into the component, without the codes of `javascript/suppressed.js`.
+ * Code `TS<number>`, source {@link TYPE_CHECK_SOURCE}.
+ *
+ * `// @ts-ignore` and `// @ts-expect-error` in an action body work as in any
+ * JavaScript file.
+ * @param {object} options
+ * @param {import('../javascript/service.js').JavaScriptService} options.service
+ * @param {string} options.uri The component.
+ * @param {string} options.filePath Its path, for the records.
+ * @param {'warning' | 'error'} options.severity
+ * @param {(document: import('../documents/document.js').AvenxDocument) => boolean} options.isCurrent
+ *   Whether the text the service has is the one being checked; null is returned otherwise.
+ * @param {{ isCancellationRequested: boolean }} [options.token] Stops TypeScript at its next check.
+ * @returns {Promise<JavaScriptRecord[] | null>} Null for an outdated text.
+ */
+export function typeCheckRecords({ service, uri, filePath, severity, isCurrent, token }) {
+  return service.request(uri, 'semantic diagnostics', token, ({ ts, languageService, fileName, file, document }) => {
+    if (!isCurrent(document)) {
+      return null;
+    }
+    const records = [];
+    for (const diagnostic of languageService.getSemanticDiagnostics(fileName)) {
+      if (diagnostic.start === undefined || isSuppressed(diagnostic.code)) {
+        continue;
+      }
+      const range = file.offsets.toSourceRange(diagnostic.start, diagnostic.start + (diagnostic.length ?? 0));
+      if (!range || range.end <= range.start) {
+        continue; // about the generated frame, not the user's code
+      }
+      const start = positionOf(document.text, range.start);
+      const end = positionOf(document.text, range.end);
+      records.push({
+        origin: 'javascript',
+        file: filePath,
+        code: `TS${diagnostic.code}`,
+        severity,
+        message: ts
+          .flattenDiagnosticMessageText(diagnostic.messageText, '\n')
+          .replaceAll(`${FRAME_PREFIX}Component`, 'Component'),
+        line: start.line,
+        column: start.column,
+        endLine: end.line,
+        endColumn: end.column,
+        source: TYPE_CHECK_SOURCE,
+        docsUrl: TYPE_CHECK_DOCS_URL,
+      });
+    }
+    return records;
   });
 }

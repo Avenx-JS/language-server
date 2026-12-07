@@ -257,6 +257,28 @@ are mapped back, and dropped where only the frame declares them; those in anothe
 libraries or the ambient file are dropped. Unlike completion it waits for TypeScript on the first request: going to
 a definition is asked on purpose, and an answer a moment later is better than none.
 
+## Type checking as built
+
+Follow-up 6 adds `typeCheckRecords` to
+[`packages/server/src/diagnostics/javascript.js`](../../packages/server/src/diagnostics/javascript.js), run by the
+unit check of an open component when `avenx.diagnostics.typeCheck` is `warning` or `error`. It decides the open
+questions as proposed: off by default, and `// @ts-ignore` / `// @ts-expect-error` work (TypeScript honours them,
+the README says so). Points the issue did not foresee:
+
+- **`strict: false`, explicitly.** TypeScript 6 turns `strict` on by default, which reports implicit `any` on every
+  frame parameter and types `null` state as `null`. The service compiles with `strict: false` and
+  `noImplicitAny: false`, so implicit-any codes never arise and need no suppression.
+- **Empty literals at any depth.** The generator types `[]` as `any[]` and `{}` as `Record<string, any>`, also
+  inside objects (`{ list: [] }`), not only at the top.
+- **`TS2684` suppressed.** A bare action call in the template (`@click="reset()"`) calls a function declared with a
+  `this` type; avenx-core binds `this` itself.
+- **`TS2304` and `TS2552`.** In expressions they repeat `AVX_W03`; in action bodies avenx-core resolves a free name to
+  the page's global at run time, so it is not an error there either.
+- **Waits for TypeScript.** The check waits for the project's service (loading TypeScript the first time) and is
+  cancelled through the service's token when the document changes meanwhile.
+- **No project switch.** The setting is per editor; `avenx.config.json` gets no switch, since `avenx check` does not run
+  TypeScript.
+
 ## Follow-up issues
 
 1. **Syntax errors in action bodies (acorn).** Parse each `<action>` / `<resource>` body with avenx-core's acorn and

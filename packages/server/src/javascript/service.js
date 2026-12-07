@@ -40,7 +40,11 @@ const COMPONENT_KINDS = new Set(['component', 'page']);
 export function compilerOptions(ts) {
   return {
     allowJs: true,
-    checkJs: false,
+    checkJs: true,
+    // Explicit: TypeScript 6 turns `strict` on by default. Avenx state is loosely typed
+    // (`null` until loaded, `[]` filled later), and implicit `any` is the rule here.
+    strict: false,
+    noImplicitAny: false,
     noEmit: true,
     target: ts.ScriptTarget.ES2023,
     module: ts.ModuleKind.ESNext,

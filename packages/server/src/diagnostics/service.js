@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS } from '../settings.js';
 import { toDiagnostic } from './convert.js';
 import { actionBodies, computeRegions, getRegions } from '../regions/model.js';
 import { Debouncer } from './debouncer.js';
-import { ActionSyntaxCheck } from './javascript.js';
+import { ActionSyntaxCheck, typeCheckRecords } from './javascript.js';
 import { lintFile } from './lint.js';
 import { placeUnitRecords } from './place.js';
 
@@ -56,6 +56,8 @@ export class DiagnosticsService {
    * @param {ProjectChecks} [options.projectChecks] Runs whole-project checks; in a worker thread by default.
    * @param {import('../settings.js').SettingsStore | null} [options.settings] Whether diagnostics are on,
    *   their delay and which static checks run; the defaults without.
+   * @param {() => import('../javascript/registry.js').JavaScriptRegistry | undefined} [options.javascript]
+   *   The JavaScript services, for the type check (`avenx.diagnostics.typeCheck`); none without.
    */
   constructor({
     documents,
@@ -67,7 +69,9 @@ export class DiagnosticsService {
     relatedInformation = false,
     settings = null,
     projectChecks = new ProjectChecks({ logger }),
+    javascript = () => undefined,
   }) {
+    this._javascript = javascript;
     this._projectChecks = projectChecks;
     this._documents = documents;
     this._projects = projects;
@@ -370,6 +374,13 @@ export class DiagnosticsService {
           }),
         );
       }
+      if (settings.typeCheck !== 'off' && document) {
+        const typeErrors = await this._typeCheck(unit, document, settings.typeCheck);
+        if (typeErrors === null) {
+          return; // the text changed meanwhile; its own check follows
+        }
+        records.push(...typeErrors);
+      }
       this.stats.unitChecks++;
       this._logger?.debug(`Checked ${unit.jsPath} in ${Math.round(performance.now() - started)} ms.`);
     }
@@ -522,6 +533,48 @@ export class DiagnosticsService {
       bodies: actionBodies(regions),
       compilerRecords,
     });
+  }
+
+  /**
+   * TypeScript's type errors in an open component (#39). Waits for the
+   * project's JavaScript service, loading TypeScript the first time. The check
+   * stops (null) when the document changes meanwhile, like a superseded unit
+   * check.
+   * @param {Unit} unit
+   * @param {import('../documents/document.js').AvenxDocument} document
+   * @param {'warning' | 'error'} severity
+   * @returns {Promise<import('./javascript.js').JavaScriptRecord[] | null>}
+   */
+  async _typeCheck(unit, document, severity) {
+    const registry = this._javascript();
+    if (!registry) {
+      return [];
+    }
+    const outdated = () => this._disposed || this._documents.get(document.uri)?.version !== document.version;
+    try {
+      const service = await registry.serviceFor(document.uri);
+      if (!service || outdated()) {
+        return service ? null : [];
+      }
+      return await typeCheckRecords({
+        service,
+        uri: document.uri,
+        filePath: unit.jsPath,
+        severity,
+        isCurrent: (checked) => checked.version === document.version && checked.text === document.text,
+        token: {
+          get isCancellationRequested() {
+            return outdated();
+          },
+        },
+      });
+    } catch (error) {
+      if (outdated()) {
+        return null; // cancelled by the next edit
+      }
+      this._logger?.debug(`Type check of ${unit.jsPath} failed: ${formatError(error)}`);
+      return [];
+    }
   }
 
   // ---- results ----

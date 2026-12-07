@@ -18,8 +18,8 @@ const SEVERITIES = {
 
 /**
  * Converts a check record into an LSP diagnostic for `document`.
- * @param {import('../avenx/check.js').CheckRecord & { docsUrl?: string, remedies?: string[], data?: unknown, tags?: string[] }} record
- *   `docsUrl` and `remedies` replace the catalogue's; `data` is passed on (for code actions); the tag `unnecessary` greys the range out.
+ * @param {import('../avenx/check.js').CheckRecord & { docsUrl?: string, remedies?: string[], data?: unknown, tags?: string[], source?: string }} record
+ *   `source` replaces `avenx`; `docsUrl` and `remedies` replace the catalogue's; `data` is passed on (for code actions); the tag `unnecessary` greys the range out.
  * @param {import('../documents/document.js').AvenxDocument} document The text the record describes.
  * @param {ConvertOptions} [options]
  * @returns {import('vscode-languageserver/node').Diagnostic}
@@ -37,7 +37,7 @@ export function toDiagnostic(record, document, { catalogue = null, relatedInform
     severity: SEVERITIES[record.severity] ?? DiagnosticSeverity.Warning,
     code: record.code,
     codeDescription: { href: record.docsUrl ?? catalogue?.docsUrl(record.code) ?? ERRORS_DOCS_URL },
-    source: SOURCE,
+    source: record.source ?? SOURCE,
     message,
     ...(record.tags?.includes('unnecessary') ? { tags: [DiagnosticTag.Unnecessary] } : {}),
     ...(record.data !== undefined ? { data: record.data } : {}),

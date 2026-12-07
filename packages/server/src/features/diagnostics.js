@@ -41,6 +41,8 @@ export const diagnosticsFeature = {
       projects,
       settings,
       logger,
+      // Looked up per check: the javascript feature registers after this one.
+      javascript: () => context.javascript,
       publish: pull ? null : (params) => connection.sendDiagnostics(params),
       refresh:
         pull && clientCapabilities.workspace?.diagnostics?.refreshSupport

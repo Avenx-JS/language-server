@@ -402,14 +402,35 @@ function stateLiteral(readStateValue, raw) {
   }
   try {
     const { value } = readStateValue(raw) ?? {};
-    if (typeof value === 'number' && !Number.isFinite(value)) {
-      return String(value);
-    }
-    const json = JSON.stringify(value);
-    return json === undefined ? 'undefined' : json;
+    return literal(value);
   } catch {
     return '/** @type {any} */ (undefined)';
   }
+}
+
+/**
+ * A value as JavaScript source. An empty array or object is typed loosely
+ * (`any[]`, `Record<string, any>`): it is an initial value the component
+ * fills later, not a promise to stay empty, and TypeScript would otherwise
+ * type it `never[]` / `{}` and report every element or key added later.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function literal(value) {
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    return value.length === 0 ? '/** @type {any[]} */ ([])' : `[${value.map(literal).join(', ')}]`;
+  }
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value);
+    return entries.length === 0
+      ? '/** @type {Record<string, any>} */ ({})'
+      : `{ ${entries.map(([key, item]) => `${JSON.stringify(key)}: ${literal(item)}`).join(', ')} }`;
+  }
+  const json = JSON.stringify(value);
+  return json === undefined ? 'undefined' : json;
 }
 
 /** @type {WeakMap<object, { parser: object | null, file: VirtualFile }>} */

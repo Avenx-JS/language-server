@@ -82,6 +82,7 @@ Set `useWorkspaceAvenxCore: false` for projects you do not trust; the server the
 | `avenx.diagnostics.debounceMs`         | `150`   | Delay between the last edit and the check (ms) |
 | `avenx.diagnostics.accessibility`      | `true`  | Accessibility findings (`AVX_W65`…`75`)        |
 | `avenx.diagnostics.componentTagNaming` | `true`  | Component tag casing                           |
+| `avenx.diagnostics.typeCheck`          | `off`   | TypeScript type errors: `warning` or `error`   |
 | `avenx.completion.snippets`            | `true`  | Completions with tab stops (off: plain text)   |
 | `avenx.format.enable`                  | `true`  | Formatting                                     |
 

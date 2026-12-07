@@ -130,11 +130,23 @@ describe('what the file expresses', () => {
       expect.arrayContaining([
         'let count = 0;',
         'let open = false;',
-        'let items = [1,2];',
+        'let items = [1, 2];',
         'let label = "hi";',
         'const state = { count, open, items, label };',
       ]),
     );
+  });
+
+  it('types empty arrays and objects loosely, at any depth', () => {
+    const file = generate(`<state items="[]" config="{}" nested="{ list: [], meta: {} }" />\n`);
+    expect(lines(file)).toEqual(
+      expect.arrayContaining([
+        'let items = /** @type {any[]} */ ([]);',
+        'let config = /** @type {Record<string, any>} */ ({});',
+        'let nested = { "list": /** @type {any[]} */ ([]), "meta": /** @type {Record<string, any>} */ ({}) };',
+      ]),
+    );
+    expect(syntaxErrors(file)).toEqual([]);
   });
 
   it('types state keys as any without readStateValue', () => {

@@ -96,16 +96,17 @@ Editor settings, section `avenx`. The server reads them per workspace folder wit
 asked. A change applies without a restart. A missing value, or one of the wrong type, takes the default, so a client
 that sends nothing gets the defaults.
 
-| Setting                                | Default       | Purpose                                                                                    |
-| -------------------------------------- | ------------- | ------------------------------------------------------------------------------------------ |
-| `avenx.diagnostics.enable`             | `true`        | All diagnostics of the server. Off: nothing is checked, and what was shown is removed      |
-| `avenx.diagnostics.debounceMs`         | `150`         | Milliseconds between the last edit and the check (≥ 0)                                     |
-| `avenx.diagnostics.accessibility`      | `true`        | Accessibility checks (see [Diagnostics](#diagnostics))                                     |
-| `avenx.diagnostics.componentTagNaming` | `true`        | Component tag casing check (see [Diagnostics](#diagnostics))                               |
-| `avenx.completion.snippets`            | `true`        | Completions with tab stops and placeholders. Off: the same items, inserted as plain text   |
-| `avenx.format.enable`                  | `true`        | `textDocument/formatting`. Off: formatting requests return no edit                         |
-| `avenx.coreResolution`                 | `"workspace"` | `workspace` or `bundled` avenx-core. Not read here: see below                              |
-| `avenx.trace.server`                   | `"off"`       | `off`, `messages`, `verbose`. Handled by the client (`$/setTrace`), not read by the server |
+| Setting                                | Default       | Purpose                                                                                     |
+| -------------------------------------- | ------------- | ------------------------------------------------------------------------------------------- |
+| `avenx.diagnostics.enable`             | `true`        | All diagnostics of the server. Off: nothing is checked, and what was shown is removed       |
+| `avenx.diagnostics.debounceMs`         | `150`         | Milliseconds between the last edit and the check (≥ 0)                                      |
+| `avenx.diagnostics.accessibility`      | `true`        | Accessibility checks (see [Diagnostics](#diagnostics))                                      |
+| `avenx.diagnostics.componentTagNaming` | `true`        | Component tag casing check (see [Diagnostics](#diagnostics))                                |
+| `avenx.diagnostics.typeCheck`          | `"off"`       | `off`, `warning` or `error`: TypeScript's type errors (see [Type checking](#type-checking)) |
+| `avenx.completion.snippets`            | `true`        | Completions with tab stops and placeholders. Off: the same items, inserted as plain text    |
+| `avenx.format.enable`                  | `true`        | `textDocument/formatting`. Off: formatting requests return no edit                          |
+| `avenx.coreResolution`                 | `"workspace"` | `workspace` or `bundled` avenx-core. Not read here: see below                               |
+| `avenx.trace.server`                   | `"off"`       | `off`, `messages`, `verbose`. Handled by the client (`$/setTrace`), not read by the server  |
 
 - **`avenx.coreResolution`** decides which avenx-core loads the projects, so it cannot change while the server runs.
   The client sends it as `initializationOptions.useWorkspaceAvenxCore` (`bundled` → `false`) and restarts the server
@@ -191,6 +192,33 @@ of each body is reported, and none for an `<action>` without a name (the compile
 close tag. When avenx-core reports an error inside the same body itself, the server does not report it a second time.
 Template expressions are not affected: avenx-core reports those (`AVX_R32`). An avenx-core that has neither parser
 gets no `AVX_LS01` diagnostics.
+
+#### Type checking
+
+With `avenx.diagnostics.typeCheck` set to `warning` or `error` (default `off`), the server also reports TypeScript's
+type errors in `<action>` / `<resource>` bodies and expressions of the open components and pages: a method that does
+not exist (`"abc".foo()`), a wrong argument (`Math.max(1, 'x')`), a misspelled member of a bridge or module, a value
+of another type assigned to a state key. They come from the [JavaScript service](#javascript-service), with
+`source: "avenx(ts)"` and code `TS<number>` (`TS2339`), with the chosen severity, on the same debounce as the other
+diagnostics, and stop when the text changes again. The setting changes without a restart; `avenx.diagnostics.enable`
+turns them off too. The first check after switching it on loads TypeScript, which takes a moment.
+
+They are not avenx-core checks: `avenx check` and the build do not report them, and the "Disable … in
+avenx.config.json" quick fix is not offered for them. To silence one line, put `// @ts-ignore` or
+`// @ts-expect-error` before it in the action body, as in any JavaScript file.
+
+Types are inferred: a state key's from its initial value (`count="0"` is a `number`; an empty `[]` or `{}` takes
+anything), a prop is `any`, a bridge's or module's from its code and JSDoc. Only diagnostics in the user's code are
+reported, none in what the server generates around it. These codes are never reported
+([`src/javascript/suppressed.js`](src/javascript/suppressed.js)):
+
+| Code     | Why                                                                                         |
+| -------- | ------------------------------------------------------------------------------------------- |
+| `TS2304` | "Cannot find name": avenx-core reports an undeclared name in an expression as `AVX_W03`     |
+| `TS2552` | "Cannot find name … Did you mean …?": the same                                              |
+| `TS2684` | The `this` of a bare action call (`@click="reset()"`): avenx-core binds it to the component |
+
+Implicit `any` (`TS7005`, `TS7006`, `TS7031`, …) is not checked at all: action bodies are untyped JavaScript.
 
 ### Performance
 

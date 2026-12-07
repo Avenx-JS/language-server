@@ -22,6 +22,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     accessibility: true,
     /** Component tag casing checks of `findInvalidComponentTags` (#8). */
     componentTagNaming: true,
+    /** TypeScript type errors in action bodies and expressions (#39): `off`, `warning` or `error`. */
+    typeCheck: 'off',
   }),
   completion: Object.freeze({
     /** Completions with tab stops; plain text without. */
@@ -33,9 +35,14 @@ export const DEFAULT_SETTINGS = Object.freeze({
   }),
 });
 
+/** Values of `avenx.diagnostics.typeCheck`. */
+export const TYPE_CHECK_LEVELS = Object.freeze(['off', 'warning', 'error']);
+
+/** @typedef {'off' | 'warning' | 'error'} TypeCheck */
+
 /**
  * @typedef {object} Settings
- * @property {{ enable: boolean, debounceMs: number, accessibility: boolean, componentTagNaming: boolean }} diagnostics
+ * @property {{ enable: boolean, debounceMs: number, accessibility: boolean, componentTagNaming: boolean, typeCheck: TypeCheck }} diagnostics
  *   `avenx.diagnostics.*`
  * @property {{ snippets: boolean }} completion `avenx.completion.*`
  * @property {{ enable: boolean }} format `avenx.format.*`
@@ -203,6 +210,7 @@ export function resolveSettings(raw) {
       debounceMs: read('diagnostics', 'debounceMs', delay),
       accessibility: read('diagnostics', 'accessibility', boolean),
       componentTagNaming: read('diagnostics', 'componentTagNaming', boolean),
+      typeCheck: read('diagnostics', 'typeCheck', (value) => TYPE_CHECK_LEVELS.includes(value)),
     },
     completion: { snippets: read('completion', 'snippets', boolean) },
     format: { enable: read('format', 'enable', boolean) },
