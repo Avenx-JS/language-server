@@ -1,0 +1,202 @@
+name: Compatibility (nightly)
+
+# The server imports avenx-core internals by file path, outside the package's
+# exports (#5; listed in AVENX_CORE_INTERNALS of src/avenx/adapter.js). A
+# rename upstream breaks the server for every project that installs the next
+# avenx-core. This runs the suites that need avenx-js against its main branch,
+# and the protocol test against the newest published avenx-core, so such a
+# break shows up here first. It tests upstream, not a pull request, so it is
+# not part of CI and not of `ci-ok`. Run the same locally: "Testing against
+# avenx-js main" in CONTRIBUTING.md.
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      avenx-js-ref:
+        description: 'avenx-js branch, tag, commit or pull request ref (refs/pull/<n>/head)'
+        required: false
+        default: main
+        type: string
+      avenx-core-version:
+        description: 'Published avenx-core version or range (empty: the range the server supports)'
+        required: false
+        default: ''
+        type: string
+  # avenx-js can trigger a run from its own CI, with `client_payload.ref`.
+  repository_dispatch:
+    types: [avenx-js-updated]
+
+permissions:
+  contents: read
+
+env:
+  AVENX_JS_REF: ${{ inputs.avenx-js-ref || github.event.client_payload.ref || 'main' }}
+
+jobs:
+  avenx-js:
+    name: avenx-js ${{ inputs.avenx-js-ref || github.event.client_payload.ref || 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      sha: ${{ steps.avenx-js.outputs.sha }}
+
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@v7
+
+      - name: Check out avenx-js
+        uses: actions/checkout@v7
+        with:
+          repository: Avenx-JS/avenx-js
+          ref: ${{ env.AVENX_JS_REF }}
+          path: avenx-js
+
+      - name: Note the avenx-js commit
+        id: avenx-js
+        run: |
+          sha="$(git -C avenx-js rev-parse HEAD)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "avenx-js \`$AVENX_JS_REF\` at $sha" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            avenx-js/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install avenx-js dependencies
+        run: npm ci
+        working-directory: avenx-js
+
+      # internals: every file the adapter imports by path still exports what
+      # it uses. The others skip themselves without AVENX_JS_DIR.
+      - name: Run the suites against avenx-js
+        run: >-
+          npx vitest run
+          packages/server/test/avenx/internals.test.js
+          packages/server/test/diagnostics/parity.test.js
+          packages/server/test/diagnostics/lint.test.js
+          packages/server/test/codeActions/codeActions.test.js
+          packages/server/test/diagnostics/javascript.test.js
+          --reporter=default --reporter=json --outputFile.json=compat-avenx-js.json
+        env:
+          AVENX_JS_DIR: ${{ github.workspace }}/avenx-js
+
+      - name: Upload the test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: compat-avenx-js
+          path: compat-avenx-js.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  published:
+    name: Published avenx-core
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.core.outputs.version }}
+
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Into a project of its own, as a user installs it; the protocol test
+      # links it into its copy of the fixture project (AVENX_CORE_DIR), so the
+      # server loads it as the workspace's avenx-core.
+      - name: Install the published avenx-core
+        id: core
+        env:
+          WANTED: ${{ inputs.avenx-core-version }}
+        run: |
+          range="${WANTED:-$(node -p "require('./packages/server/package.json').dependencies['avenx-core']")}"
+          dir="$RUNNER_TEMP/published"
+          mkdir -p "$dir"
+          echo '{ "name": "published", "private": true }' > "$dir/package.json"
+          npm install --prefix "$dir" --no-audit --no-fund "avenx-core@$range"
+          version="$(node -p "require(process.argv[1]).version" "$dir/node_modules/avenx-core/package.json")"
+          echo "AVENX_CORE_DIR=$dir/node_modules/avenx-core" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Published avenx-core $version (asked for \`$range\`)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the protocol test against it
+        run: >-
+          npx vitest run packages/server/test/protocol/basic-project.test.js
+          --reporter=default --reporter=json --outputFile.json=compat-published.json
+
+      - name: Upload the test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: compat-published
+          path: compat-published.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # A failed scheduled run opens one issue labelled `upstream`, and comments
+  # on it while it stays open, instead of opening a new one each night.
+  report:
+    name: File the failure
+    needs: [avenx-js, published]
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Code checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # None when a job broke before its tests; the report says so.
+      - name: Download the test reports
+        uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          pattern: compat-*
+          merge-multiple: true
+          path: results
+
+      - name: Write the report
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          AVENX_JS_SHA: ${{ needs.avenx-js.outputs.sha }}
+          AVENX_JS_RESULT: ${{ needs.avenx-js.result }}
+          AVENX_CORE_VERSION: ${{ needs.published.outputs.version }}
+          PUBLISHED_RESULT: ${{ needs.published.result }}
+        run: node scripts/compat-report.js results > report.md
+
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: 'Nightly compatibility: the server breaks with avenx-core upstream'
+        run: |
+          number="$(gh issue list --state open --label upstream --search '"Nightly compatibility" in:title' \
+            --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file report.md
+          else
+            gh issue create --title "$TITLE" --label upstream --body-file report.md
+          fi

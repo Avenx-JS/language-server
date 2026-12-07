@@ -4,7 +4,8 @@
 // main (avenx-core's own parser):
 //
 //   AVENX_JS_DIR=../avenx-js npx vitest run javascript
-import { resolve } from 'node:path';
+import { mkdirSync, symlinkSync, unlinkSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ACTION_PARSER_MODULES,
@@ -159,6 +160,20 @@ describe('the parser of avenx-core', () => {
     const fixture = createFixture({ 'package.json': { name: 'avenx-core', version: '0.0.1' } });
     try {
       expect(await loadActionParser(fixture.root)).toBeNull();
+    } finally {
+      fixture.dispose();
+    }
+  });
+
+  it('finds acorn when avenx-core is linked into node_modules, as pnpm installs it', async () => {
+    // acorn lies next to the real directory, not next to the link.
+    const fixture = createFixture({});
+    try {
+      const link = join(fixture.root, 'node_modules', 'avenx-core');
+      mkdirSync(dirname(link));
+      symlinkSync(bundledAvenxCore().dir, link, 'junction');
+      expect((await loadActionParser(link))?.name).toBe('acorn');
+      unlinkSync(link);
     } finally {
       fixture.dispose();
     }

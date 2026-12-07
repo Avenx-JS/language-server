@@ -1,7 +1,7 @@
 // Protocol tests: the real server with all its features over its stdio
 // transport, an LSP client, and test/fixtures/basic-project. Cursor positions
 // are marked with `|` in a snippet of the fixture file.
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CodeActionRequest,
@@ -14,7 +14,7 @@ import {
   RenameRequest,
   SemanticTokensRequest,
 } from 'vscode-languageserver/node';
-import { cursorIn, startProject } from '../helpers/project.js';
+import { AVENX_CORE_DIR, cursorIn, startProject } from '../helpers/project.js';
 
 /** The diagnostic each broken file of the fixture project has, and nothing else. */
 const BROKEN = {
@@ -55,6 +55,15 @@ describe('basic-project', () => {
       documentSymbolProvider: true,
       diagnosticProvider: expect.objectContaining({ identifier: 'avenx' }),
     });
+  });
+
+  // Set by the nightly compatibility workflow to a published avenx-core.
+  it.runIf(AVENX_CORE_DIR)('loads the avenx-core of AVENX_CORE_DIR as the workspace avenx-core', async () => {
+    const { projects } = await session.client.sendRequest('avenx/status', {});
+    const expected = JSON.parse(readFileSync(`${AVENX_CORE_DIR}/package.json`, 'utf8')).version;
+    expect(projects).toHaveLength(1);
+    expect(projects[0].avenxCore).toMatchObject({ source: 'workspace', version: expected });
+    expect(realpathSync(new URL(projects[0].avenxCore.uri))).toBe(realpathSync(AVENX_CORE_DIR));
   });
 
   describe('diagnostics', () => {

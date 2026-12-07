@@ -34,7 +34,7 @@
  *   compiler's `codegen/actions.js` uses: avenx-core's own on main, acorn in
  *   1.0.0-rc.1. See {@link AvenxCore#actionParser}.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -376,7 +376,9 @@ export async function loadActionParser(dir) {
       name = 'avenx-core';
       parse = (source) => syntaxErrorOf(() => module.parse(source, ACTION_PARSE_OPTIONS), 0);
     } else {
-      const acorn = createRequire(join(dir, 'package.json'))('acorn');
+      // From the real directory, as Node resolves avenx-core's own imports:
+      // a linked avenx-core (pnpm, npm link) has acorn next to its target.
+      const acorn = createRequire(join(realpathSync(dir), 'package.json'))('acorn');
       if (typeof acorn?.parse !== 'function') {
         return null;
       }
@@ -768,6 +770,56 @@ export async function loadAvenxCore(location) {
 const HTML_DATA = 'templates/vscode/avenx.html-data.json.template';
 const LIFECYCLE_HOOKS = 'lib/core/runtime/lifecycleHooks.js';
 const COMPONENT_HELPERS = 'lib/core/runtime/componentHelpers.js';
+
+/**
+ * A file inside the avenx-core package that the server reads by path, outside
+ * the package's `exports`, see {@link AVENX_CORE_INTERNALS}.
+ * @typedef {object} AvenxCoreInternal
+ * @property {string} path Inside the package, with forward slashes.
+ * @property {string[]} names The exports the server uses; `a.b` is the member `b` of
+ *   the export `a`. Empty for a data file, which must parse as JSON.
+ * @property {'main'} [since] Not in 1.0.0-rc.1, only on avenx-js main: the server falls
+ *   back without it, so only an avenx-core newer than rc.1 must have it.
+ */
+
+/**
+ * Everything the server imports from avenx-core by file path, because
+ * avenx-core has no public API for it yet (#5), and the names it uses from
+ * each. A rename upstream breaks the server for every project that installs
+ * that avenx-core; `test/avenx/internals.test.js` checks this list against
+ * the bundled avenx-core and, nightly, against avenx-js main. Built from the
+ * same constants the loaders use, so the paths cannot drift; when a loader
+ * starts using another name, add it here.
+ * @type {ReadonlyArray<Readonly<AvenxCoreInternal>>}
+ */
+export const AVENX_CORE_INTERNALS = Object.freeze(
+  [
+    // Region model (MarkupParser)
+    { path: PARSER_MODULES.markupLexer, names: ['tokenizeMarkup', 'interpolationEnd'] },
+    { path: PARSER_MODULES.tagScanner, names: ['scanTags', 'parseAttributeRegion'] },
+    { path: PARSER_MODULES.htmlTree, names: ['DEFAULT_VOID_TAGS'] },
+    { path: PARSER_MODULES.declarations, names: ['readStateValue'] },
+    { path: PARSER_MODULES.declarations, names: ['DECLARATION_TAGS'], since: 'main' },
+    // Bridges, action bodies, globals
+    { path: BRIDGE_PARSER_MODULE, names: BRIDGE_PARSER_FUNCTIONS },
+    { path: ACTION_PARSER_MODULES.jsParser, names: ['parse'], since: 'main' },
+    { path: ACTION_PARSER_MODULES.resourceBody, names: ['toResourceBody'], since: 'main' },
+    { path: EXPRESSION_OPS_MODULE, names: ['ALLOWED_GLOBALS', 'RESTRICTED_GLOBALS', 'DYNAMIC_CODE_GLOBALS'] },
+    // Language metadata
+    { path: HTML_DATA, names: [] },
+    { path: LIFECYCLE_HOOKS, names: ['LIFECYCLE_HOOK_KEYS'], since: 'main' },
+    { path: COMPONENT_HELPERS, names: ['BARE_DOLLAR_HELPERS', 'THIS_ONLY_DOLLAR_MEMBERS'], since: 'main' },
+    // `avenx check` (check.js)
+    { path: CHECK_MODULES.atlas, names: ['reportAtlasDiagnostics'] },
+    { path: CHECK_MODULES.rewind, names: ['reportRewindDiagnostics'] },
+    { path: CHECK_MODULES.logger, names: ['logger.configure'] },
+    { path: OPTIONAL_CHECK_MODULES.channel, names: ['createDiagnosticRecord'], since: 'main' },
+    { path: OPTIONAL_CHECK_MODULES.catalogue, names: ['getDiagnostic'] },
+    { path: OPTIONAL_CHECK_MODULES.warningOptions, names: ['warningSeverity'], since: 'main' },
+    { path: OPTIONAL_CHECK_MODULES.errors, names: ['AvenxErrorCodes'] },
+    { path: OPTIONAL_CHECK_MODULES.builtins, names: ['BUILTIN_COMPONENTS'], since: 'main' },
+  ].map((internal) => Object.freeze({ ...internal, names: Object.freeze([...internal.names]) })),
+);
 
 /**
  * @param {string} dir The avenx-core package.

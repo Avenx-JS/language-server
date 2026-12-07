@@ -89,6 +89,11 @@ Every push to `main` and every pull request runs [`.github/workflows/ci.yml`](.g
 - **Lint + format** on Node.js 22
 - **CI passed**: an aggregate check that fails if any of the above fails. This is the check required for merging.
 
+Two workflows run nightly instead, off the pull-request path: [`fuzz-nightly.yml`](.github/workflows/fuzz-nightly.yml)
+and [`compat-nightly.yml`](.github/workflows/compat-nightly.yml), which tests the server against avenx-js main and the
+newest published avenx-core (see [Testing against avenx-js main](#testing-against-avenx-js-main)). Neither is part of
+**CI passed**: they test upstream, not the pull request.
+
 ## Tests
 
 ### Kinds of tests
@@ -101,6 +106,7 @@ Every push to `main` and every pull request runs [`.github/workflows/ci.yml`](.g
 | End-to-end      | `test/protocol/stdio.e2e.test.js`, `test/lifecycle.e2e.test.js`           | The binary `bin/avenx-language-server.js` in a child process, as an editor starts it                                                |
 | Parity          | `test/protocol/cli-parity.test.js`                                        | The server's diagnostics for `basic-project` equal `avenx check --json` of the same avenx-core                                      |
 | Parity (opt-in) | `test/diagnostics/parity.test.js`                                         | The same on every avenx-js test fixture: `AVENX_JS_DIR=../avenx-js npm test -- parity`                                              |
+| Internals       | `test/avenx/internals.test.js`                                            | Every avenx-core file the adapter imports by path still exports what it uses (bundled; with `AVENX_JS_DIR` also avenx-js)           |
 | Fuzz            | `test/fuzz/`                                                              | Random edits never crash a request (`npm run test:fuzz`; nightly with more runs)                                                    |
 | Client          | [Avenx-JS/vscode-extension](https://github.com/Avenx-JS/vscode-extension) | `npm run test:smoke` in `extensions/avenx-vscode`: VS Code activates the extension, the server starts, a fixture diagnostic arrives |
 
@@ -185,6 +191,42 @@ Link the protocol tests from the feature's issue (and its pull request).
 | Status (`avenx/status`)   | —             | `test/status.test.js`                                                                                                     |
 
 A new feature adds a row here and at least one test to `test/protocol/basic-project.test.js`.
+
+### Testing against avenx-js main
+
+The adapter imports avenx-core files by path, outside the package's exports, because avenx-core has no public API for
+them yet (#5). They are listed in `AVENX_CORE_INTERNALS` in `src/avenx/adapter.js`; a loader that starts using another
+file or export adds it there. Some tests run only against an avenx-js checkout, given by `AVENX_JS_DIR`. With avenx-js
+cloned next to this repository and its dependencies installed (`npm ci` there):
+
+```bash
+AVENX_JS_DIR=../avenx-js npm test -- parity lint codeActions internals test/diagnostics/javascript
+```
+
+| Test                                                           | Guards                                                                                  |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `test/avenx/internals.test.js`                                 | Each file of `AVENX_CORE_INTERNALS` exists and exports what the server uses             |
+| `test/diagnostics/parity.test.js`                              | The server reports exactly what `avenx check --json` reports, on every avenx-js fixture |
+| `test/diagnostics/lint.test.js` (with avenx-js main)           | The static checks of `avenx-core/tooling`, at the exact place                           |
+| `test/codeActions/codeActions.test.js` (with avenx-js main)    | Quick fixes produce code that checks clean                                              |
+| `test/diagnostics/javascript.test.js` (avenx-js main's parser) | Syntax errors in action bodies, with avenx-core's own JavaScript parser                 |
+
+To run the protocol test against a published avenx-core the way the nightly job does, install it into a project of
+its own and point `AVENX_CORE_DIR` at it. The protocol helpers link it into their copy of the fixture project, so the
+server loads it as the workspace's avenx-core:
+
+```bash
+mkdir /tmp/published && cd /tmp/published && echo '{ "private": true }' > package.json
+npm install avenx-core@1.0.0-rc.1
+cd - && AVENX_CORE_DIR=/tmp/published/node_modules/avenx-core npm test -- protocol/basic-project
+```
+
+[`compat-nightly.yml`](.github/workflows/compat-nightly.yml) runs both every night, on Node.js 22, against avenx-js
+main and the newest avenx-core published in the range the server supports. Run it by hand (**Actions** → **Compatibility
+(nightly)** → **Run workflow**) with another avenx-js ref, such as a pull request's `refs/pull/<n>/head`, or another
+avenx-core version. A failed scheduled run opens one issue labelled `upstream` ("Nightly compatibility: …") and
+comments on it on later failures while it stays open. Close it once the server is fixed or avenx-js reverted the
+change.
 
 ### Coverage
 

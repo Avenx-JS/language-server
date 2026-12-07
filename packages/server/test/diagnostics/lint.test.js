@@ -141,7 +141,8 @@ describe.skipIf(!AVENX_JS_DIR)('accessibility with avenx-js main', () => {
     const records = lintFile({ core: main, checker, project: project(), filePath: FILE, text, settings: ON });
     const img = records.find((record) => record.code === 'AVX_W65');
     const line = text.split('\n').findIndex((l) => l.includes('<img')) + 1;
-    // `<img`: avenx-core points at the "<" with the length of the tag name.
-    expect(img).toMatchObject({ line, column: 3, length: 4 });
+    // `<img`: avenx-core points at the "<" and marks it with the tag name
+    // (length 5 since avenx-js 899d5316; before, the name's length alone).
+    expect(img).toMatchObject({ line, column: 3, length: 5 });
   }, 60000);
 });

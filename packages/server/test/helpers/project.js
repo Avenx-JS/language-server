@@ -1,9 +1,19 @@
 // Protocol-test helpers: the real server, a fixture project from
 // test/fixtures/ and an LSP client that opens its files. See CONTRIBUTING.md.
 import { spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   createProtocolConnection,
@@ -90,14 +100,28 @@ export function cursorIn(text, at, name = 'the file') {
 }
 
 /**
+ * An avenx-core package directory to install into every copied fixture
+ * project, so the server loads it as the workspace's avenx-core instead of
+ * its bundled one. The nightly compatibility workflow sets it to the newest
+ * published avenx-core.
+ */
+export const AVENX_CORE_DIR = process.env.AVENX_CORE_DIR ? resolve(process.env.AVENX_CORE_DIR) : null;
+
+/**
  * Copies a fixture project to a temporary directory, so a test may change
  * files and the project resolves no avenx-core from this repository's
- * node_modules (it gets the server's bundled one).
+ * node_modules (it gets the server's bundled one, or {@link AVENX_CORE_DIR}).
  * @param {string} [name] A directory below test/fixtures/.
  */
 export function copyFixtureProject(name = 'basic-project') {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), `avenx-ls-${name}-`)));
   cpSync(join(FIXTURES_DIR, name), root, { recursive: true });
+  if (AVENX_CORE_DIR) {
+    // A link, not a copy: avenx-core's own dependencies resolve next to the
+    // real directory. `junction` works without rights on Windows; elsewhere it is ignored.
+    mkdirSync(join(root, 'node_modules'), { recursive: true });
+    symlinkSync(AVENX_CORE_DIR, join(root, 'node_modules', 'avenx-core'), 'junction');
+  }
   return {
     root,
     path: (file) => join(root, ...file.split('/')),
@@ -106,7 +130,13 @@ export function copyFixtureProject(name = 'basic-project') {
     file: (uri) => relative(root, fileURLToPath(uri)).split(sep).join('/'),
     /** Every file of the project, relative with forward slashes. */
     files: () => listFiles(root).map((path) => relative(root, path).split(sep).join('/')),
-    dispose: () => rmSync(root, { recursive: true, force: true }),
+    dispose: () => {
+      if (AVENX_CORE_DIR) {
+        // Remove the link itself first, so nothing can follow it into the linked avenx-core.
+        unlinkSync(join(root, 'node_modules', 'avenx-core'));
+      }
+      rmSync(root, { recursive: true, force: true });
+    },
   };
 }
 

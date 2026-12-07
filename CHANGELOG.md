@@ -43,8 +43,8 @@ it has one, else the one bundled with the server.
 - **Syntax errors in `<action>` and `<resource>` bodies** while typing, at the exact token, as errors with the server's
   own code `AVX_LS01` (avenx-core has none; documented in the
   [server README](packages/server/README.md#codes-of-the-server)). Bodies are parsed by the parser of the project's
-  `avenx-core` (its own on avenx-js main, acorn in 1.0.0-rc.1) with the build's options, strict mode included, so the
-  editor and the build agree. Follows `avenx.diagnostics.enable`; no new setting.
+  `avenx-core` (its own on avenx-js main, acorn in 1.0.0-rc.1, also when avenx-core is a link as pnpm installs it) with
+  the build's options, strict mode included, so the editor and the build agree. Follows `avenx.diagnostics.enable`; no new setting.
 - **Type checking (opt-in)** of action bodies and expressions with the new setting `avenx.diagnostics.typeCheck`
   (`off` by default, `warning`, `error`): TypeScript's type errors, source `avenx(ts)`, code `TS<number>`, without the
   codes that repeat avenx-core's checks or that the generated code causes (listed in the
