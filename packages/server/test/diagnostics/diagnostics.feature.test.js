@@ -231,6 +231,61 @@ describe('pull diagnostics', () => {
   });
 });
 
+describe('syntax errors in action and resource bodies', () => {
+  const BROKEN =
+    '<state count="0" />\n\n<action name="inc">\n  count = ;\n</action>\n\n<button @click="inc()">{{ count }}</button>\n';
+  const FIXED = BROKEN.replace('count = ;', 'count = count + 1;');
+  const expected = {
+    code: 'AVX_LS01',
+    source: 'avenx',
+    severity: DiagnosticSeverity.Error,
+    message: 'Unexpected token',
+    range: { start: { line: 3, character: 10 }, end: { line: 3, character: 11 } },
+  };
+
+  it('pushes one error at the token while typing, and clears it once the body parses', async () => {
+    await start();
+    await open(CARD, FIXED);
+    await waitFor(() => latest(CARD), TIMEOUT);
+    expect(latest(CARD).diagnostics).toEqual([]);
+
+    await change(CARD, 2, BROKEN);
+    await waitFor(() => latest(CARD).version === 2 && codes(CARD).includes('AVX_LS01'), TIMEOUT);
+    expect(latest(CARD).diagnostics).toEqual([expect.objectContaining(expected)]);
+    expect(latest(CARD).diagnostics[0].codeDescription.href).toContain('#codes-of-the-server');
+
+    await change(CARD, 3, FIXED);
+    await waitFor(() => latest(CARD).version === 3 && codes(CARD).length === 0, TIMEOUT);
+  });
+
+  it('answers a pull with the same error', async () => {
+    await start({ textDocument: { diagnostic: {} } });
+    await open(CARD, BROKEN);
+    const report = await session.client.sendRequest(DocumentDiagnosticRequest.type, {
+      textDocument: { uri: fixture.uri(CARD) },
+    });
+    expect(report.items).toEqual([expect.objectContaining(expected)]);
+  });
+
+  it('leaves template expressions to AVX_R32', async () => {
+    await start();
+    await open(
+      CARD,
+      '<state a="1" />\n<action name="ok">\n  await save();\n  return a;\n</action>\n<p @click="ok()">{{ a + }}</p>\n',
+    );
+    await waitFor(() => codes(CARD)?.length, TIMEOUT);
+    expect(codes(CARD)).toEqual(['AVX_R32']);
+  });
+
+  it('follows avenx.diagnostics.enable', async () => {
+    avenxSettings = { diagnostics: { enable: false } };
+    await start({ workspace: { configuration: true } });
+    await open(CARD, BROKEN);
+    await waitFor(() => latest(CARD), TIMEOUT);
+    expect(latest(CARD).diagnostics).toEqual([]);
+  });
+});
+
 describe('static checks of avenx-core/tooling', () => {
   const PAGE = '<state a="1" />\n<div>\n  <img src="x.png">\n  <userCard></userCard>\n  <p>{{ a }}</p>\n</div>\n';
   const SETTINGS_CAPABILITIES = { workspace: { configuration: true } };

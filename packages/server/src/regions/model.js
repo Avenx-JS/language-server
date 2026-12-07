@@ -179,6 +179,45 @@ export function getRegionAt(document, offset, parser) {
   return { ...hit, range: document.rangeAt(hit.start, hit.end) };
 }
 
+/**
+ * The body of one `<action>` / `<resource>` element.
+ * @typedef {object} ActionBody
+ * @property {Element} element The declaration tag.
+ * @property {'action' | 'resource'} kind Lower-case tag name.
+ * @property {string | null} name Its `name` attribute (`:name` for a resource), null without one.
+ * @property {number} bodyStart Offset past the open tag's `>`.
+ * @property {number} bodyEnd Offset of the close tag's `<`.
+ * @property {string} text The body as written, `text.slice(bodyStart, bodyEnd)`.
+ */
+
+/**
+ * The bodies of the `<action>` and `<resource>` elements of a component or
+ * page, in text order. A body without its close tag is left out: where it
+ * ends is a guess, and the missing tag is reported already.
+ * @param {RegionMap} map
+ * @returns {ActionBody[]}
+ */
+export function actionBodies(map) {
+  const bodies = [];
+  for (const region of map.all()) {
+    if (region.type !== 'actionBody' || region.unterminated || !region.element) {
+      continue;
+    }
+    const kind = region.kind === 'resource' ? 'resource' : 'action';
+    const names = kind === 'resource' ? ['name', ':name'] : ['name'];
+    const attribute = region.element.attributes.find((a) => names.includes(a.name) && a.valueStart !== -1);
+    bodies.push({
+      element: region.element,
+      kind,
+      name: attribute ? map.text.slice(attribute.valueStart, attribute.valueEnd) : null,
+      bodyStart: region.start,
+      bodyEnd: region.end,
+      text: map.text.slice(region.start, region.end),
+    });
+  }
+  return bodies;
+}
+
 /** @type {WeakMap<object, { parser: MarkupParser | null, map: RegionMap }>} */
 const cache = new WeakMap();
 

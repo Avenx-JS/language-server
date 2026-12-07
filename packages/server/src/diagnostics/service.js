@@ -7,7 +7,9 @@ import { Project } from '../project/project.js';
 import { ProjectChecks } from '../avenx/projectChecks.js';
 import { DEFAULT_SETTINGS } from '../settings.js';
 import { toDiagnostic } from './convert.js';
+import { actionBodies, computeRegions, getRegions } from '../regions/model.js';
 import { Debouncer } from './debouncer.js';
+import { ActionSyntaxCheck } from './javascript.js';
 import { lintFile } from './lint.js';
 import { placeUnitRecords } from './place.js';
 
@@ -87,6 +89,9 @@ export class DiagnosticsService {
     this._published = new Map();
     /** @type {WeakMap<object, import('../avenx/check.js').Checker | null>} core → checker */
     this._checkers = new WeakMap();
+    /** @type {WeakMap<object, import('../avenx/adapter.js').ActionParser | null>} core → action parser */
+    this._actionParsers = new WeakMap();
+    this._actionSyntax = new ActionSyntaxCheck();
     /** Number of checks run, for tests and logs. */
     this.stats = { unitChecks: 0, projectChecks: 0 };
   }
@@ -148,6 +153,7 @@ export class DiagnosticsService {
     if (unit && !open.has(unit.key) && !open.has(pathKey(unit.cssPath))) {
       this._unitTimers.cancel(unit.key);
       this._unitResults.delete(unit.key);
+      this._actionSyntax.forget(unit.jsPath);
     }
     const project = this._projects.projectFor(document.uri);
     if (project && !this._openDocumentsOf(project).length) {
@@ -169,6 +175,7 @@ export class DiagnosticsService {
         if (unit.project === project) {
           this._unitTimers.cancel(unitKey);
           this._unitResults.delete(unitKey);
+          this._actionSyntax.forget(unit.jsPath);
         }
       }
       for (const [uri, path] of [...this._published]) {
@@ -243,6 +250,7 @@ export class DiagnosticsService {
       if (isInside(path, unit.jsPath)) {
         this._unitTimers.cancel(key);
         this._unitResults.delete(key);
+        this._actionSyntax.forget(unit.jsPath);
       }
     }
   }
@@ -323,6 +331,7 @@ export class DiagnosticsService {
   async _checkUnit(unit) {
     const settings = await this._settingsFor(pathToUri(unit.jsPath));
     const checker = settings.enable ? await this._checkerFor(unit.project) : null;
+    const actionParser = settings.enable ? await this._actionParserFor(unit.project) : null;
     if ((settings.enable && !checker) || this._disposed || !this._isCurrentProject(unit.project, unit.jsPath)) {
       return;
     }
@@ -346,8 +355,10 @@ export class DiagnosticsService {
         kind: unit.kind,
         componentNames: registeredNames(unit.project),
       });
-      const text = open.get(unit.key)?.text ?? readText(unit.jsPath);
+      const document = open.get(unit.key);
+      const text = document?.text ?? readText(unit.jsPath);
       if (text !== null) {
+        records.push(...this._actionSyntaxRecords(unit, document, text, actionParser, records));
         records.push(
           ...lintFile({
             core: unit.project.core,
@@ -468,6 +479,49 @@ export class DiagnosticsService {
       this._checkers.set(project.core, checker);
     }
     return this._checkers.get(project.core);
+  }
+
+  /**
+   * The parser the project's avenx-core reads action bodies with. A version
+   * without one is logged once (debug); its bodies are then not checked.
+   * @param {Project} project
+   * @returns {Promise<import('../avenx/adapter.js').ActionParser | null>}
+   */
+  async _actionParserFor(project) {
+    if (!this._actionParsers.has(project.core)) {
+      const parser = typeof project.core.actionParser === 'function' ? await project.core.actionParser() : null;
+      if (!parser && !this._actionParsers.has(project.core)) {
+        this._logger?.debug(
+          `${project.core.describe()} has no parser for action bodies; their syntax errors are not reported.`,
+        );
+      }
+      this._actionParsers.set(project.core, parser);
+    }
+    return this._actionParsers.get(project.core);
+  }
+
+  /**
+   * Syntax errors in the `<action>` / `<resource>` bodies of a unit's `.js` file.
+   * @param {Unit} unit
+   * @param {import('../documents/document.js').AvenxDocument | undefined} document The open document, if any.
+   * @param {string} text Its text, or the file's.
+   * @param {import('../avenx/adapter.js').ActionParser | null} parser
+   * @param {import('../avenx/check.js').CheckRecord[]} compilerRecords
+   * @returns {import('./javascript.js').JavaScriptRecord[]}
+   */
+  _actionSyntaxRecords(unit, document, text, parser, compilerRecords) {
+    const markup = unit.project.core.markupParser;
+    if (!parser || !markup) {
+      return [];
+    }
+    const regions = document ? getRegions(document, markup) : computeRegions(text, unit.kind, markup);
+    return this._actionSyntax.check({
+      parser,
+      filePath: unit.jsPath,
+      text,
+      bodies: actionBodies(regions),
+      compilerRecords,
+    });
   }
 
   // ---- results ----

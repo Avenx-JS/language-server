@@ -22,6 +22,13 @@ const BROKEN = {
   'src/components/broken/unclosed.component.js': { code: 'AVX_W54', line: 3, message: /Unterminated interpolation/ },
   'src/components/broken/unknown-block.component.js': { code: 'AVX_W49', line: 1, message: /"missing-block"/ },
   'src/pages/broken.page.js': { code: 'AVX_W46', line: 4, message: /<NotAComponent>/ },
+  'src/components/broken/action-syntax.component.js': {
+    code: 'AVX_LS01',
+    line: 3,
+    character: 12,
+    severity: DiagnosticSeverity.Error,
+    message: /^Unexpected token$/,
+  },
 };
 
 let session;
@@ -65,8 +72,10 @@ describe('basic-project', () => {
       expect(diagnostics[0]).toMatchObject({
         code: expected.code,
         source: 'avenx',
-        severity: DiagnosticSeverity.Warning,
-        range: { start: { line: expected.line } },
+        severity: expected.severity ?? DiagnosticSeverity.Warning,
+        range: {
+          start: { line: expected.line, ...(expected.character !== undefined && { character: expected.character }) },
+        },
       });
       expect(diagnostics[0].message).toMatch(expected.message);
     });

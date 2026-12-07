@@ -30,6 +30,9 @@
  *   {@link AvenxCore#checker} and `check.js`.
  * - Bridges (navigation and hover, #14) are read with the compiler's
  *   `BridgeParser.js`, imported by file path, see {@link AvenxCore#bridgeParser}.
+ * - `<action>` / `<resource>` bodies are parsed with the JavaScript parser the
+ *   compiler's `codegen/actions.js` uses: avenx-core's own on main, acorn in
+ *   1.0.0-rc.1. See {@link AvenxCore#actionParser}.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -65,6 +68,53 @@ const BRIDGE_PARSER_FUNCTIONS = ['analyzeBridge', 'resolveBridgeSpecifier', 'mem
  * @property {(source: string, bodyStart: number) => string} memberParams The parameters of an action.
  * @property {(source: string, valueStart: number) => { start: number, end: number } | null} memberBodySpan
  *   The body of a getter or action.
+ */
+
+/**
+ * The avenx-core internals an {@link ActionParser} reads, by path inside the
+ * package. Both exist on avenx-js main (2026-12); 1.0.0-rc.1 has neither and
+ * parses action bodies with acorn, resolved from the package directory.
+ */
+export const ACTION_PARSER_MODULES = Object.freeze({
+  /** avenx-core's own JavaScript parser; `codegen/actions.js` imports it on main. */
+  jsParser: 'lib/compiler/parser/js/parser.js',
+  /** `toResourceBody`: how a `<resource>` body becomes a function body on main. */
+  resourceBody: 'lib/compiler/parser/resourceBody.js',
+});
+
+/**
+ * The options `compileActionToSource` (`lib/compiler/codegen/actions.js`)
+ * parses an action or resource body with. `strict` because the emitted bundle
+ * is `'use strict'`; acorn has no such option, so for acorn the source gets a
+ * `'use strict'` directive instead, see {@link loadActionParser}.
+ */
+export const ACTION_PARSE_OPTIONS = Object.freeze({
+  ecmaVersion: 'latest',
+  sourceType: 'script',
+  strict: true,
+  allowAwaitOutsideFunction: true,
+  allowReturnOutsideFunction: true,
+  allowSuperOutsideMethod: false,
+});
+
+/** Makes acorn read a body as strict code. Offsets are shifted back by its length. */
+const STRICT_DIRECTIVE = "'use strict';";
+
+/**
+ * The first syntax error of an action or resource body.
+ * @typedef {object} ActionSyntaxError
+ * @property {string} message The parser's message, e.g. `Unexpected token (1:8)`.
+ * @property {number} pos UTF-16 offset into the parsed source.
+ */
+
+/**
+ * avenx-core's reading of `<action>` / `<resource>` bodies, as the build does it.
+ * @typedef {object} ActionParser
+ * @property {'avenx-core' | 'acorn'} name Which parser it is.
+ * @property {(source: string) => ActionSyntaxError | null} parse Parses a function
+ *   body with {@link ACTION_PARSE_OPTIONS}; null when it parses.
+ * @property {(source: string) => string} resourceBody What the compiler parses for
+ *   a `<resource>` body (a bare expression gets a `return`); `source` is trimmed.
  */
 
 /** Compiler defaults for the options the project model reads. */
@@ -289,6 +339,87 @@ export async function loadMarkupParser(dir) {
 }
 
 /**
+ * Loads the {@link ActionParser} of the avenx-core package in `dir`: its own
+ * JavaScript parser where it has one (avenx-js main), else the acorn it
+ * depends on (1.0.0-rc.1), resolved from the package directory as its
+ * `codegen/actions.js` resolves it. The server has no parser of its own, so
+ * the editor and the build cannot disagree.
+ *
+ * `compileActionToSource` itself is not used: its `ExpressionCodegenError`
+ * keeps only the message, not the position (1.0.0-rc.1 and main, 2026-12),
+ * and in 1.0.0-rc.1 it reads the body as sloppy code, although the bundle is
+ * strict.
+ * @param {string} dir
+ * @returns {Promise<ActionParser | null>} Null when this version has neither parser.
+ */
+export async function loadActionParser(dir) {
+  const path = (module) => join(dir, ...module.split('/'));
+  const load = (module) => import(pathToFileURL(path(module)).href);
+  try {
+    let parse;
+    let name;
+    if (existsSync(path(ACTION_PARSER_MODULES.jsParser))) {
+      const module = await load(ACTION_PARSER_MODULES.jsParser);
+      if (typeof module.parse !== 'function') {
+        return null;
+      }
+      name = 'avenx-core';
+      parse = (source) => syntaxErrorOf(() => module.parse(source, ACTION_PARSE_OPTIONS), 0);
+    } else {
+      const acorn = createRequire(join(dir, 'package.json'))('acorn');
+      if (typeof acorn?.parse !== 'function') {
+        return null;
+      }
+      const { strict, ...options } = ACTION_PARSE_OPTIONS;
+      name = 'acorn';
+      parse = (source) =>
+        syntaxErrorOf(() => acorn.parse(strict ? STRICT_DIRECTIVE + source : source, options), STRICT_DIRECTIVE.length);
+    }
+    const resource = existsSync(path(ACTION_PARSER_MODULES.resourceBody))
+      ? await load(ACTION_PARSER_MODULES.resourceBody).catch(() => ({}))
+      : {};
+    const resourceBody =
+      typeof resource.toResourceBody === 'function'
+        ? (source) => String(resource.toResourceBody(source))
+        : rc1ResourceBody;
+    return Object.freeze({ name, parse, resourceBody });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs a parse and turns a syntax error into an {@link ActionSyntaxError}.
+ * Anything else (a crash inside the parser, a stack overflow) is no finding.
+ * @param {() => unknown} run
+ * @param {number} shift Characters the parser saw in front of the body.
+ * @returns {ActionSyntaxError | null}
+ */
+function syntaxErrorOf(run, shift) {
+  try {
+    run();
+    return null;
+  } catch (error) {
+    if (!(error instanceof SyntaxError) || !Number.isInteger(error.pos)) {
+      return null;
+    }
+    return { message: String(error.message), pos: Math.max(0, error.pos - shift) };
+  }
+}
+
+/**
+ * How 1.0.0-rc.1's `parseDeclarations` turns a `<resource>` body into a
+ * function body (inline there, not exported): one without `;` that does not
+ * start with `return` is returned.
+ * @param {string} source
+ * @returns {string}
+ */
+function rc1ResourceBody(source) {
+  const body = source.trim();
+  return !body.startsWith('return') && !body.includes(';') ? `return ${body};` : body;
+}
+
+/**
  * A loaded avenx-core. Use the methods and API properties of this object;
  * never import avenx-core anywhere else.
  */
@@ -351,6 +482,7 @@ export class AvenxCore {
     this._builtins = undefined;
     this._catalogue = undefined;
     this._bridgeParser = undefined;
+    this._actionParser = undefined;
   }
 
   /**
@@ -435,6 +567,16 @@ export class AvenxCore {
       })
       .catch(() => null);
     return this._bridgeParser;
+  }
+
+  /**
+   * The parser the compiler reads `<action>` / `<resource>` bodies with, see
+   * {@link loadActionParser}. Loaded on first use, then cached.
+   * @returns {Promise<ActionParser | null>} Null when this version lacks it.
+   */
+  async actionParser() {
+    this._actionParser ??= loadActionParser(this.dir);
+    return this._actionParser;
   }
 
   /**

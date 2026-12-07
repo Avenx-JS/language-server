@@ -1,6 +1,6 @@
 import { getRegionAt, getRegions } from './model.js';
 
-export { computeRegions, findRecoveryPoint, getRegionAt, getRegions, RegionMap } from './model.js';
+export { actionBodies, computeRegions, findRecoveryPoint, getRegionAt, getRegions, RegionMap } from './model.js';
 export { createVirtualDocument, VirtualDocument } from './virtual.js';
 
 /**

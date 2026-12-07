@@ -61,6 +61,26 @@ contribution, whether it's code, documentation, bug reports, or ideas, helps imp
    The ESLint and Prettier configuration is shared with avenx-js. ESLint 10 and `eslint-plugin-jsdoc` need
    **Node.js 22.13 or later**; the server itself and its tests run on Node.js 18 and later.
 
+5. **Try a change in VS Code.** This needs the [Avenx extension](https://github.com/Avenx-JS/vscode-extension)
+   (`avenx-js.avenx`). Without it, VS Code opens `*.component.js` and `*.page.js` files, the fixtures in
+   `packages/server/test/fixtures/` included, as plain JavaScript. Its built-in TypeScript service then reads the
+   Avenx markup as JSX and marks most of the file red (`source: "ts"`). These are not the server's diagnostics. With
+   the extension, the language mode in the status bar reads "Avenx". The older `avenx-vscode-support` extension
+   (`.axt` / `.axd` files) does not cover these files and starts no server.
+
+   The extension is not on the VS Code Marketplace or Open VSX yet (it has no release so far), so searching for it
+   there finds nothing. Run it from its repository instead; that also gives it the server of this checkout rather
+   than a pinned release. With both repositories cloned next to each other:
+
+   ```bash
+   cd ../vscode-extension/extensions/avenx-vscode
+   rm -rf node_modules/avenx-language-server   # npm keeps an old copy while the version stays 0.0.0
+   npm install --install-links                  # copies ../../../language-server/packages/server
+   ```
+
+   Then open that folder in VS Code and press F5. The Extension Development Host runs the extension with your server.
+   After every server change, repeat the two commands and reload the window.
+
 ## Continuous integration
 
 Every push to `main` and every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):

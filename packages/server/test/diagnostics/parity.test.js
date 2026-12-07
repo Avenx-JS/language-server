@@ -89,8 +89,9 @@ describe.skipIf(!AVENX_JS_DIR)('parity with avenx check --json', () => {
         }
         for (const path of files) {
           for (const record of service.recordsFor(pathToFileURL(path).href)) {
-            // The static checks of avenx-core/tooling (#8) are not part of avenx check.
-            if (record.origin !== 'lint') {
+            // The static checks of avenx-core/tooling (#8) and the server's own
+            // checks (AVX_LS*) are not part of avenx check.
+            if (record.origin !== 'lint' && record.origin !== 'javascript') {
               actual.push(key(record.file, record.code, record.line));
             }
           }

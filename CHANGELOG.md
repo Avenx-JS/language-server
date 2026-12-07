@@ -35,6 +35,11 @@ it has one, else the one bundled with the server.
   element or expression where `avenx-core` says which. Unit checks run per keystroke; checks that need the whole
   application run in a worker thread and are cancelled when the text changes again. The static checks of
   `avenx-core/tooling` (accessibility, component-tag naming) are reported too.
+- **Syntax errors in `<action>` and `<resource>` bodies** while typing, at the exact token, as errors with the server's
+  own code `AVX_LS01` (avenx-core has none; documented in the
+  [server README](packages/server/README.md#codes-of-the-server)). Bodies are parsed by the parser of the project's
+  `avenx-core` (its own on avenx-js main, acorn in 1.0.0-rc.1) with the build's options, strict mode included, so the
+  editor and the build agree. Follows `avenx.diagnostics.enable`; no new setting.
 - **Completion** of declaration tags, template blocks (`@if`, `@for`, …), HTML and component tags and their attributes,
   state, computed values, actions and resources in expressions, `@css` style blocks and stylesheet names.
 - **Hover** for state, computed values, actions, components, tags, attributes and diagnostic codes in comments.

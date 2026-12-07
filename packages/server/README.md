@@ -116,7 +116,10 @@ The server reports what `avenx check` reports, for the text in the editor, inclu
   | `AVX_W46` | A component tag that is not registered, built in or HTML/SVG     | Warning at the tag; built-ins such as `<VirtualList>` never |
 
   `<@global>` sections declare no blocks and are never reported. The server defines no codes of its own (`AVX_LS*`)
-  for these: avenx-core has a code for each.
+  for these: avenx-core has a code for each. It has its own codes only where avenx-core has none, see
+  [Codes of the server](#codes-of-the-server).
+
+- A syntax error in an `<action>` or `<resource>` body is shown at its exact position while typing (`AVX_LS01`).
 
 - Diagnostics are pushed (`textDocument/publishDiagnostics`). Clients that support it pull them instead
   (`textDocument/diagnostic`).
@@ -144,6 +147,26 @@ avenx-js checkout:
 ```sh
 AVENX_JS_DIR=../avenx-js npx vitest run parity
 ```
+
+#### Codes of the server
+
+The server reports these where avenx-core has no code of its own. They have `source: "avenx"` like every other
+diagnostic, are not part of `avenx check`, and are turned off with `avenx.diagnostics.enable`.
+
+| Code       | Severity | Finding                                                                                     |
+| ---------- | -------- | ------------------------------------------------------------------------------------------- |
+| `AVX_LS01` | Error    | The body of an `<action>` or `<resource>` is not valid JavaScript, so the build would fail. |
+
+**`AVX_LS01`**: an action or resource body is ordinary JavaScript, which the build parses; one that does not parse
+fails the build with an error about the component, not the line. The server parses each body as the build does, with
+the parser of the project's avenx-core (its own JavaScript parser on avenx-js main, acorn in 1.0.0-rc.1) and the same
+options: strict mode (the bundle is `'use strict'`, so `with` and legacy octal literals are errors), `await` and
+`return` allowed at the top level. A `<resource>` body that is a single expression is read with the `return` the
+compiler adds. The diagnostic marks the token the parser stopped at, with the parser's message; only the first error
+of each body is reported, and none for an `<action>` without a name (the compiler skips it) or a body without its
+close tag. When avenx-core reports an error inside the same body itself, the server does not report it a second time.
+Template expressions are not affected: avenx-core reports those (`AVX_R32`). An avenx-core that has neither parser
+gets no `AVX_LS01` diagnostics.
 
 ### Performance
 
