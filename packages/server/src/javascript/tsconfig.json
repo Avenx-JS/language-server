@@ -1,0 +1,12 @@
+{
+  // Only for editors: checks ambient.d.ts the way the JavaScript service loads it (service.js),
+  // with lib.es2023 alone. With an editor's default libraries (the DOM, Node) its browser
+  // declarations would clash with theirs.
+  "compilerOptions": {
+    "lib": ["es2023"],
+    "types": [],
+    "noEmit": true,
+    "strict": true
+  },
+  "files": ["ambient.d.ts"]
+}

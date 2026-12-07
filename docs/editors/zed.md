@@ -155,5 +155,5 @@ over extensions). The server's options go under `lsp`:
 ## Check
 
 Open a `.component.js` file: the language selector in the status bar shows `Avenx`, and **dev: open language server
-logs** lists `avenx-language-server`. Hover a state key; diagnostics appear as you type. The server's semantic tokens
+logs** lists `avenx-language-server`. Hover a state key; diagnostics appear as you type. In an `<action>` body, type `console.`: JavaScript completion offers `log`, `warn`, … (the very first time, a moment later: the server loads TypeScript on that request). Signature help opens inside the parentheses of a call. The server's semantic tokens
 are used when `"semantic_tokens"` is enabled for the language in your Zed version.

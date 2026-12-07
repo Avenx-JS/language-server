@@ -97,13 +97,23 @@ async function editing() {
 
     const completion = [];
     const positions = expressionPositions(text);
+    // Warm-up: the first completion in an expression starts loading TypeScript
+    // (#36) and is answered without it; measure once TypeScript's items come too.
+    const typescript = (result) => result?.items?.some((item) => item.label === 'Math');
+    const warming = performance.now();
+    while (!typescript(await server.completion(uri, positions[0]))) {
+      if (performance.now() - warming > 20000) {
+        throw new Error('TypeScript did not answer within 20 s.');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     for (let round = 0; round < 2; round++) {
       for (const position of positions) {
         const started = performance.now();
         const result = await server.completion(uri, position);
         completion.push(performance.now() - started);
-        if (!result?.items?.length) {
-          throw new Error(`No completion at ${JSON.stringify(position)}.`);
+        if (!typescript(result)) {
+          throw new Error(`No JavaScript completion at ${JSON.stringify(position)}.`);
         }
       }
     }

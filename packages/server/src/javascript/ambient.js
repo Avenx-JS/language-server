@@ -3,12 +3,16 @@
  * provides at run time on top of `lib.es2023`.
  */
 import { readFileSync } from 'node:fs';
+import { DEFAULT_GLOBAL_RULES } from './globals.js';
 
-/** The fixed part: `console`, `$emit`, `$refs`. */
+/** The fixed part: `console`, `$emit`, `$refs` and the browser APIs of action bodies. */
 const STATIC = readFileSync(new URL('./ambient.d.ts', import.meta.url), 'utf8');
 
-/** Names {@link STATIC} declares. */
-const DECLARED = new Set(['console', '$emit', '$refs', 'props']);
+/** Names {@link STATIC} declares, and `props`, which the generated file declares. */
+const DECLARED = new Set([
+  'props',
+  ...[...STATIC.matchAll(/^declare (?:var|function) ([\w$]+)/gm)].map((match) => match[1]),
+]);
 
 /**
  * Global values of `lib.es2023`; an allowed global among them needs no
@@ -25,25 +29,17 @@ const ES_GLOBALS = new Set(
   ).split(' '),
 );
 
-/** The fallback when avenx-core does not expose its list (`ALLOWED_GLOBALS` of 1.0.0-rc.1). */
-export const DEFAULT_ALLOWED_GLOBALS = Object.freeze(
-  (
-    'Math JSON Array Object String Number Boolean Date Error Map Set Promise console parseInt parseFloat isNaN ' +
-    'isFinite decodeURI decodeURIComponent encodeURI encodeURIComponent undefined NaN Infinity'
-  ).split(' '),
-);
-
 /**
  * The ambient file: the fixed declarations plus `declare var name: any;` for
  * every allowed global and bare helper (`$route`, `$watch`, …) that neither
  * they nor the ES library declare.
  * @param {object} [options]
- * @param {ReadonlyArray<string> | null} [options.allowedGlobals] avenx-core's `ALLOWED_GLOBALS`.
+ * @param {Iterable<string> | null} [options.allowedGlobals] avenx-core's `ALLOWED_GLOBALS`.
  * @param {ReadonlyArray<string>} [options.bareHelpers] `$…` names actions and expressions use without `this.`.
  * @returns {string}
  */
 export function ambientDeclarations({ allowedGlobals = null, bareHelpers = [] } = {}) {
-  const extra = [...(allowedGlobals ?? DEFAULT_ALLOWED_GLOBALS), ...bareHelpers].filter(
+  const extra = [...(allowedGlobals ?? DEFAULT_GLOBAL_RULES.allowed), ...bareHelpers].filter(
     (name, index, all) =>
       /^[A-Za-z_$][\w$]*$/.test(name) && !DECLARED.has(name) && !ES_GLOBALS.has(name) && all.indexOf(name) === index,
   );

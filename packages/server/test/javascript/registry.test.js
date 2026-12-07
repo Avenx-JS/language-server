@@ -168,3 +168,41 @@ describe('JavaScriptRegistry', () => {
     expect(await workspace.quickInfo(COUNTER_FILE, 'count = 0;')).toBe('let count: number');
   });
 });
+
+describe('JavaScriptRegistry#readyServiceFor', () => {
+  it('answers null while the service is made, starting it, and the service once it is ready', async () => {
+    workspace = await createWorkspace({ [COUNTER_FILE]: COUNTER });
+    const uri = workspace.open(COUNTER_FILE);
+    expect(workspace.registry.readyServiceFor(uri)).toBeNull();
+    expect(workspace.registry.size).toBe(1);
+    const service = await workspace.registry.serviceFor(uri);
+    expect(workspace.registry.readyServiceFor(uri)).toBe(service);
+    expect(workspace.registry.readyServiceFor('untitled:Untitled-1')).toBeNull();
+  });
+
+  it('does not retry a failed service on every request', async () => {
+    let loads = 0;
+    workspace = await createWorkspace(
+      { [COUNTER_FILE]: COUNTER },
+      {
+        load: () => {
+          loads++;
+          throw new Error('cannot load');
+        },
+      },
+    );
+    const uri = workspace.open(COUNTER_FILE);
+    expect(workspace.registry.readyServiceFor(uri)).toBeNull();
+    await waitFor(() => workspace.registry.size === 0, 2000);
+    expect(workspace.registry.readyServiceFor(uri)).toBeNull();
+    expect(workspace.registry.readyServiceFor(uri)).toBeNull();
+    expect(loads).toBe(1);
+  });
+
+  it('answers null once disposed', async () => {
+    workspace = await createWorkspace({ [COUNTER_FILE]: COUNTER });
+    const uri = workspace.open(COUNTER_FILE);
+    workspace.registry.dispose();
+    expect(workspace.registry.readyServiceFor(uri)).toBeNull();
+  });
+});

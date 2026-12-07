@@ -1,5 +1,6 @@
-// The whole server answers everything it does today without importing
-// TypeScript (#36): only a JavaScript request loads it.
+// The whole server answers everything outside JavaScript without importing
+// TypeScript (#36): only a JavaScript request loads it, and does not wait for
+// it (#37).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import {
@@ -10,6 +11,7 @@ import {
   SemanticTokensRequest,
 } from 'vscode-languageserver/node';
 import { afterEach, expect, it } from 'vitest';
+import { waitFor } from '../helpers/lsp.js';
 import { startProject } from '../helpers/project.js';
 import { typescriptLoaded } from './helpers.js';
 
@@ -27,7 +29,8 @@ it('never imports TypeScript without a JavaScript request', async () => {
 
   session = await startProject();
   const [counter] = await Promise.all([
-    session.openFixture('counter.component.js', { at: '{{ co|unt }}' }),
+    // Markup, not JavaScript: a tag name.
+    session.openFixture('counter.component.js', { at: '<bu|tton @css button @click="count++">' }),
     session.openAll(),
   ]);
   const { textDocument, position } = counter;
@@ -42,6 +45,16 @@ it('never imports TypeScript without a JavaScript request', async () => {
   expect(status.project.typescript).toEqual({ version: BUNDLED_VERSION, source: 'bundled', loaded: false });
   expect(typescriptLoaded()).toBe(false);
 });
+
+it('answers the first JavaScript request without waiting for TypeScript, and loads it', async () => {
+  session = await startProject();
+  const { textDocument, position, uri } = await session.openFixture('counter.component.js', { at: '{{ co|unt }}' });
+  const { items } = await session.request(CompletionRequest.type, { textDocument, position });
+  // The Avenx items, at once; TypeScript loads in the background.
+  expect(items.map((item) => item.label)).toContain('count');
+  await waitFor(async () => (await session.request(STATUS, { uri })).project.typescript.loaded, 15000);
+  expect(typescriptLoaded()).toBe(true);
+}, 30000);
 
 it('reports a workspace TypeScript only in a trusted workspace', async () => {
   for (const [initializationOptions, source] of [

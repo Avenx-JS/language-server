@@ -217,6 +217,37 @@ Measured (bench cases `javascriptCold`, `javascriptEdit`, `javascriptHeap`): the
 included, about 270 ms (budget 700 ms); an answer after an edit of the 300-line component about 14 ms (budget 20 ms);
 the heap of a project of 21 components about 33 MB (budget 80 MB), well under the 60 MB estimated above.
 
+## Completion, hover and signature help as built
+
+Follow-up 4 answers in
+[`packages/server/src/javascript/features.js`](../../packages/server/src/javascript/features.js) (`completionAt`,
+`resolveCompletion`, `quickInfoAt`, `signatureHelpAt`), called from the completion and hover features and the new
+signature help feature. Each maps the cursor with `toGenerated`, asks TypeScript and maps every range back; a result
+whose range lands outside the region at the cursor is dropped. It differs from the issue text in these points:
+
+- **Which globals, by region.** avenx-core resolves a free name in an action or resource body to the page's global
+  (`readAmbientIdentifier`), refusing only `DYNAMIC_CODE_GLOBALS` (`eval`, `Function`); a template expression may
+  name only `ALLOWED_GLOBALS` and refuses every other global the host defines. Completion follows that: in bodies
+  everything but `eval` / `Function`, in expressions only `ALLOWED_GLOBALS` and the bare helpers (which also removes
+  `Reflect`, `Proxy`, `Symbol`, `globalThis`, `Intl`, …). The lists come from avenx-core through the adapter
+  (`globalRules()`, `javascript/globals.js`), with the 1.0.0-rc.1 lists as fallback. Globals are recognized by
+  TypeScript's sort text for globals (`15`).
+- **Browser APIs in the ambient file.** Since action bodies reach them (`fetch` is the acceptance example), the
+  ambient file declares the common ones briefly (`fetch` and `Response`, timers, `localStorage`, `alert`, …;
+  `window`, `document`, `location` as `any`). The DOM library itself stays out: it is large, and its globals would
+  have to be filtered from expressions one by one.
+- **Expression keywords** are an allow-list: `true`, `false`, `null`, `typeof`, `instanceof`, `in`, `new`, `void`,
+  `this`. `arguments` (the frame's function scope) is never offered.
+- **Not waiting for TypeScript.** `JavaScriptRegistry#readyServiceFor` answers the service only once it is made;
+  until then it starts making it and the request answers with the Avenx results. After a failure it waits 30 s
+  before trying again, instead of on every keystroke.
+- **Hover.** Where the Avenx hover already shows the type (`(state) count: number = 0`, a state array's element
+  type), nothing is appended; otherwise the type is appended without the declaration keyword (`total: number`). The
+  frame's `this: __ax_Component` parameter is removed from action signatures.
+
+Completion in the 300-line component, TypeScript included, takes about 6 ms at p95 (bench case `completion`, which
+now waits until TypeScript answers before measuring; budget 50 ms).
+
 ## Follow-up issues
 
 1. **Syntax errors in action bodies (acorn).** Parse each `<action>` / `<resource>` body with avenx-core's acorn and

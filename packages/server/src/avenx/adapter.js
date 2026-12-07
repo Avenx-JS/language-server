@@ -117,8 +117,15 @@ const STRICT_DIRECTIVE = "'use strict';";
  *   a `<resource>` body (a bare expression gets a `return`); `source` is trimmed.
  */
 
-/** The expression language's global lists (`ALLOWED_GLOBALS`), see {@link AvenxCore#allowedGlobals}. */
+/** The expression language's global lists, see {@link AvenxCore#globalRules}. */
 export const EXPRESSION_OPS_MODULE = 'lib/core/expression/ops.js';
+
+/**
+ * @typedef {object} GlobalRules See {@link AvenxCore#globalRules}.
+ * @property {string[] | null} allowed `ALLOWED_GLOBALS`: all a template expression may name.
+ * @property {string[] | null} restricted `RESTRICTED_GLOBALS`: refused in expressions by name.
+ * @property {string[] | null} dynamicCode `DYNAMIC_CODE_GLOBALS`: refused everywhere.
+ */
 
 /** Compiler defaults for the options the project model reads. */
 export const CONFIG_DEFAULTS = Object.freeze({ srcDir: 'src', distDir: 'dist' });
@@ -486,7 +493,7 @@ export class AvenxCore {
     this._catalogue = undefined;
     this._bridgeParser = undefined;
     this._actionParser = undefined;
-    this._allowedGlobals = undefined;
+    this._globalRules = undefined;
   }
 
   /**
@@ -574,21 +581,25 @@ export class AvenxCore {
   }
 
   /**
-   * The globals avenx-core lets expressions name (`ALLOWED_GLOBALS` of
-   * `lib/core/expression/ops.js`, the same in 1.0.0-rc.1 and on main),
-   * loaded on first use.
-   * @returns {Promise<string[] | null>} Null when this version lacks the module.
+   * Which globals JavaScript in a component may name, from
+   * `lib/core/expression/ops.js` (the same lists in 1.0.0-rc.1 and on main),
+   * loaded on first use: `allowed` (`ALLOWED_GLOBALS`, all a template
+   * expression may name), `restricted` (`RESTRICTED_GLOBALS`, refused in
+   * expressions by name) and `dynamicCode` (`DYNAMIC_CODE_GLOBALS`, refused
+   * in action bodies too). A list this avenx-core lacks is null.
+   * @returns {Promise<GlobalRules>}
    */
-  async allowedGlobals() {
-    this._allowedGlobals ??= import(pathToFileURL(join(this.dir, ...EXPRESSION_OPS_MODULE.split('/'))).href)
-      .then((module) => {
-        const globals = module.ALLOWED_GLOBALS;
-        return globals instanceof Set || Array.isArray(globals)
-          ? [...globals].filter((name) => typeof name === 'string')
-          : null;
-      })
-      .catch(() => null);
-    return this._allowedGlobals;
+  async globalRules() {
+    const list = (value) =>
+      value instanceof Set || Array.isArray(value) ? [...value].filter((name) => typeof name === 'string') : null;
+    this._globalRules ??= import(pathToFileURL(join(this.dir, ...EXPRESSION_OPS_MODULE.split('/'))).href)
+      .then((module) => ({
+        allowed: list(module.ALLOWED_GLOBALS),
+        restricted: list(module.RESTRICTED_GLOBALS),
+        dynamicCode: list(module.DYNAMIC_CODE_GLOBALS),
+      }))
+      .catch(() => ({ allowed: null, restricted: null, dynamicCode: null }));
+    return this._globalRules;
   }
 
   /**

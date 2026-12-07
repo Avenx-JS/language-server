@@ -80,4 +80,4 @@ hx --health avenx
 ```
 
 lists `avenx-language-server` as found. Open a `.component.js` file: the status line shows `avenx`, diagnostics appear
-as you type, `space k` shows hover. Server logs: `:log-open` (start Helix with `-v` for more).
+as you type, `space k` shows hover. In an `<action>` body, type `console.`: JavaScript completion offers `log`, `warn`, … (the very first time, a moment later: the server loads TypeScript on that request). Signature help opens by itself inside the parentheses of a call. Server logs: `:log-open` (start Helix with `-v` for more).

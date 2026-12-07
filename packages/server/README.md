@@ -60,8 +60,8 @@ All calls into `avenx-core` go through [`src/avenx/adapter.js`](src/avenx/adapte
 ### JavaScript service
 
 Action bodies and template expressions are JavaScript. For them the server hosts TypeScript's language service
-([`src/javascript/`](src/javascript)), which the JavaScript completion, hover and signature help build on. It does not
-answer requests of its own yet.
+([`src/javascript/`](src/javascript)), on which [completion](#javascript-completion), [hover](#hover) and
+[signature help](#signature-help) in that JavaScript build.
 
 - **Loaded on demand.** `typescript` is imported on the first JavaScript request, never at startup: a server that is
   only asked about markup never loads it. The log says which TypeScript was loaded (`info`) and how long each request
@@ -254,6 +254,27 @@ Tags, attributes, lifecycle actions and helpers come from the project's avenx-co
 Typing the `>` of `<@if …>`, `<@for …>`, `<action …>` and the other tags with a body adds the closing tag when the
 document lacks one (`textDocument/onTypeFormatting`). VS Code applies it only with `editor.formatOnType` on.
 
+#### JavaScript completion
+
+In `<action>` and `<resource>` bodies and in expressions, TypeScript's completions ([JavaScript
+service](#javascript-service)) are added to the ones above: members after `.` (`console.`, `items.` → `map`,
+`filter`, …; a `<@for>` variable's properties; the exports of an imported bridge or module), the ES2023 globals
+(`Math`, `JSON`, `Date`, …) and the component's names. Where both offer a name, the Avenx item is kept. Type and
+JSDoc of a TypeScript item are fetched when the item is selected (`completionItem/resolve`).
+
+Only what avenx-core lets the place use is offered:
+
+- In action and resource bodies, which reach the page's globals, also the browser APIs (`fetch`, `window`,
+  `setTimeout`, `localStorage`, …), but never `eval` or `Function`.
+- In expressions, only the globals of avenx-core's `ALLOWED_GLOBALS` (`Math`, `JSON`, `console`, …) and the helpers;
+  `fetch`, `window`, `Reflect`, `Symbol` and the like are refused there at run time and not offered. No statement
+  keywords (`if`, `const`, `return`, …) and no `await`: an expression is not a statement.
+- Never TypeScript's list of every word of the file, nor the names of the generated file.
+
+The first JavaScript request of a session starts loading TypeScript and is answered with the Avenx items alone, so
+typing never waits for it; the next ones include TypeScript's. `avenx.completion.snippets` applies to TypeScript's
+items too.
+
 ### Hover
 
 In `.component.js` and `.page.js` files:
@@ -280,10 +301,21 @@ In every Avenx file, a diagnostic code (`AVX_W29`, also in comments) shows its `
 causes, how to fix it and its documentation. Hovering a diagnostic adds the entry of its code to whatever else is
 shown. The catalogue is loaded from the project's avenx-core on its own, without the compiler.
 
+In action and resource bodies and expressions, TypeScript's type and JSDoc ([JavaScript service](#javascript-service))
+for every other name, in a `js` code block: `items.length` → `(property) Array<…>.length: number`, `console.log` →
+its signature, a bridge function → its JSDoc. For a computed value or an action the Avenx hover above gets the
+inferred type appended (`total: number`, `load(event: any): Promise<void>`) unless it shows that already.
+
 Hovers are Markdown, or plain text when the client's `hover.contentFormat` prefers it.
 
 The documentation pages come from the html-data `references` where an avenx-core ships them, else from the `docs`
 list in [`src/avenx/language-metadata.json`](src/avenx/language-metadata.json).
+
+### Signature help
+
+Inside the parentheses of a call in an action or resource body or an expression (`Math.max(`, `items.slice(0, `, an
+action or a bridge function): its parameters, with the one being typed highlighted, from TypeScript. `(` and `,` open
+or update it, `)` moves to the enclosing call.
 
 ### Navigation
 

@@ -49,7 +49,7 @@ describe('JavaScriptService', () => {
     expect(await workspace.quickInfo(CARD, 'format(1)')).toBe('(alias) format(n: number): string\nimport format');
   });
 
-  it('declares the ambient globals and nothing of the DOM or Node', async () => {
+  it('declares the ambient globals and the browser APIs of action bodies, not the DOM library or Node', async () => {
     workspace.open(CARD);
     const uri = workspace.uri(CARD);
     const service = await workspace.registry.serviceFor(uri);
@@ -57,10 +57,13 @@ describe('JavaScriptService', () => {
       const offset = file.toGenerated(document.text.indexOf('console.log'));
       return languageService.getCompletionsAtPosition(fileName, offset, {}).entries.map((entry) => entry.name);
     });
-    expect(names).toEqual(expect.arrayContaining(['console', '$emit', 'Math', 'JSON']));
-    expect(names).not.toContain('window');
-    expect(names).not.toContain('document');
+    expect(names).toEqual(
+      expect.arrayContaining(['console', '$emit', 'Math', 'JSON', 'fetch', 'window', 'setTimeout']),
+    );
+    // No DOM library: its types (HTMLElement, Event, …) are not there; nor Node.
+    expect(names).not.toContain('HTMLElement');
     expect(names).not.toContain('process');
+    expect(names).not.toContain('require');
     expect(await workspace.quickInfo(CARD, 'log(')).toMatch(/log\(.*\): void/);
   });
 

@@ -16,11 +16,15 @@
 import { formatError } from '../logger.js';
 import { pathKey } from '../project/paths.js';
 import { ambientDeclarations } from './ambient.js';
+import { globalRulesOf } from './globals.js';
 import { JavaScriptService } from './service.js';
 import { loadTypeScript, locateTypeScript } from './typescript.js';
 
 /** How long a project without open documents keeps its service: 5 minutes. */
 export const DEFAULT_IDLE_MS = 5 * 60_000;
+
+/** How long {@link JavaScriptRegistry#readyServiceFor} waits after a service could not be made: 30 seconds. */
+export const RETRY_MS = 30_000;
 
 /**
  * What `avenx/status` reports about a project's TypeScript.
@@ -62,7 +66,7 @@ export class JavaScriptRegistry {
     this._idleMs = idleMs;
     this._load = load;
     this._onLoad = onLoad;
-    /** @type {Map<string, { project: object, service: Promise<JavaScriptService> }>} pathKey(root) → service */
+    /** @type {Map<string, { project: object, service: Promise<JavaScriptService>, ready: JavaScriptService | null }>} pathKey(root) → service */
     this._services = new Map();
     /** @type {Map<string, Promise<{ ts: typeof import('typescript'), documentRegistry: object }>>} pathKey(TypeScript dir) → loaded */
     this._typescripts = new Map();
@@ -70,6 +74,8 @@ export class JavaScriptRegistry {
     this._idle = new Map();
     /** @type {WeakMap<object, Promise<string>>} core → ambient declarations */
     this._ambients = new WeakMap();
+    /** @type {Map<string, number>} pathKey(root) → when making its service last failed */
+    this._failed = new Map();
     this._disposed = false;
 
     this._subscriptions = [
@@ -128,10 +134,49 @@ export class JavaScriptRegistry {
       this._drop(project, service?.broken ? 'TypeScript failed' : 'it could not be created');
     }
     const service = this._create(project);
-    this._services.set(key, { project, service });
-    service.catch(() => this._services.get(key)?.service === service && this._services.delete(key));
+    const created = { project, service, ready: null };
+    this._services.set(key, created);
+    service.then(
+      (ready) => {
+        created.ready = ready;
+        this._failed.delete(key);
+      },
+      () => {
+        this._failed.set(key, Date.now());
+        if (this._services.get(key) === created) {
+          this._services.delete(key);
+        }
+      },
+    );
     this._scheduleIdle(project);
     return service;
+  }
+
+  /**
+   * The service of a file's project if it is ready, without waiting: while
+   * TypeScript loads (or the service is made) this answers null and starts
+   * that in the background, so a request can answer without TypeScript
+   * instead of stalling. After a failure it waits {@link RETRY_MS} before
+   * trying again, instead of on every keystroke.
+   * @param {string} uri
+   * @returns {JavaScriptService | null}
+   */
+  readyServiceFor(uri) {
+    const project = this._projects.projectFor(uri);
+    if (!project || this._disposed) {
+      return null;
+    }
+    const key = pathKey(project.root);
+    const entry = this._services.get(key);
+    const ready = entry?.project === project ? entry.ready : null;
+    if (ready && !ready.broken && !ready.disposed) {
+      return ready;
+    }
+    const failed = this._failed.get(key);
+    if (failed === undefined || Date.now() - failed >= RETRY_MS) {
+      this.serviceOf(project).catch(() => {});
+    }
+    return null;
   }
 
   /** Number of live services, for tests and logs. */
@@ -218,10 +263,10 @@ export class JavaScriptRegistry {
     let ambient = this._ambients.get(core);
     if (!ambient) {
       ambient = Promise.all([
-        typeof core.allowedGlobals === 'function' ? core.allowedGlobals() : null,
+        globalRulesOf(core),
         typeof core.languageMetadata === 'function' ? core.languageMetadata().catch(() => null) : null,
-      ]).then(([allowedGlobals, metadata]) =>
-        ambientDeclarations({ allowedGlobals, bareHelpers: metadata?.bareHelpers ?? [] }),
+      ]).then(([rules, metadata]) =>
+        ambientDeclarations({ allowedGlobals: rules.allowed, bareHelpers: metadata?.bareHelpers ?? [] }),
       );
       this._ambients.set(core, ambient);
     }

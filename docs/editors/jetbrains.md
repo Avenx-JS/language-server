@@ -60,4 +60,4 @@ Only files matching these patterns are sent to the server; ordinary HTML files a
 ## Check
 
 Open a `.component.js` file. The _Language Servers_ tool window lists `Avenx` as started. Hover a state key;
-diagnostics appear as you type. Traces: in the tool window, set _Debug → Trace_ to `verbose`.
+diagnostics appear as you type. In an `<action>` body, type `console.`: JavaScript completion offers `log`, `warn`, … (the very first time, a moment later: the server loads TypeScript on that request). Signature help opens inside the parentheses of a call. Traces: in the tool window, set _Debug → Trace_ to `verbose`.

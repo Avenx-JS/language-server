@@ -45,6 +45,13 @@ it has one, else the one bundled with the server.
   [server README](packages/server/README.md#codes-of-the-server)). Bodies are parsed by the parser of the project's
   `avenx-core` (its own on avenx-js main, acorn in 1.0.0-rc.1) with the build's options, strict mode included, so the
   editor and the build agree. Follows `avenx.diagnostics.enable`; no new setting.
+- **JavaScript completion, hover and signature help** in `<action>` / `<resource>` bodies and template expressions,
+  from TypeScript: `console.` → `log`, `items.` → `map`, `filter`, …, members of loop variables and imported bridges,
+  types and JSDoc on hover, parameters while typing a call (new capability `signatureHelpProvider`). Merged with the
+  Avenx items and hovers, which win on duplicates; a state key's or action's hover gets its inferred type. Only what
+  avenx-core allows at that place is offered: browser APIs (`fetch`, `window`, …) in action bodies, only
+  `ALLOWED_GLOBALS` and no statements in expressions, `eval` / `Function` nowhere. The first JavaScript request
+  answers without waiting for TypeScript to load.
 - **Completion** of declaration tags, template blocks (`@if`, `@for`, …), HTML and component tags and their attributes,
   state, computed values, actions and resources in expressions, `@css` style blocks and stylesheet names.
 - **Hover** for state, computed values, actions, components, tags, attributes and diagnostic codes in comments.

@@ -66,6 +66,6 @@ Open the project folder (_File → Open Folder…_), not a single file, so the s
 
 ## Check
 
-Open a `.component.js` file: the status bar shows `avenx`. Hover a state key; diagnostics appear as you type. Server
+Open a `.component.js` file: the status bar shows `avenx`. Hover a state key; diagnostics appear as you type. In an `<action>` body, type `console.`: JavaScript completion offers `log`, `warn`, … (the very first time, a moment later: the server loads TypeScript on that request). Signature help opens inside the parentheses of a call. Server
 output: _LSP: Toggle Log Panel_; for more, set `"logLevel": "debug"`. Semantic tokens are applied when
 `"semantic_highlighting": true` is set in the LSP settings.

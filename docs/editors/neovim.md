@@ -84,7 +84,7 @@ On Windows, if the server does not start, use
 ## Check
 
 Open a `.component.js` file of a project and run `:checkhealth vim.lsp` (or `:LspInfo` with nvim-lspconfig): the
-client `avenx` is attached. Hover a state key with `K`; diagnostics appear as you type. Server logs are in
+client `avenx` is attached. Hover a state key with `K`; diagnostics appear as you type. In an `<action>` body, type `console.`: JavaScript completion offers `log`, `warn`, … (the very first time, a moment later: the server loads TypeScript on that request). Signature help: `<C-s>` in insert mode (Neovim 0.10+) inside the parentheses of a call. Server logs are in
 `:lua vim.cmd.edit(vim.lsp.get_log_path())`; set `logLevel = 'debug'` for more.
 
 ## Neovim 0.10 with nvim-lspconfig

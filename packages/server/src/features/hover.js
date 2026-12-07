@@ -1,6 +1,7 @@
 import { HoverRequest, MarkupKind } from 'vscode-languageserver/node';
 import { componentTags, readText } from '../completion/components.js';
 import { computeHover, toPlainText } from '../hover/hover.js';
+import { javascriptContext, quickInfoAt, quickInfoMarkdown } from '../javascript/features.js';
 import { resolveImportAt } from '../navigation/modules.js';
 
 /**
@@ -20,6 +21,11 @@ export function prefersMarkdown(clientCapabilities) {
  * Hover information: tags, blocks, events and directives with their
  * documentation; what declares a name in an expression; child components;
  * `@css` blocks; and the `avenx explain` entry of diagnostic codes.
+ *
+ * In action and resource bodies and template expressions, TypeScript's quick
+ * info (`context.javascript`, #37): a name the Avenx hover knows nothing about
+ * gets its type and JSDoc; a state key, computed value or action keeps the
+ * Avenx hover, with its inferred type appended.
  * @type {import('./index.js').Feature}
  */
 export const hoverFeature = {
@@ -31,7 +37,7 @@ export const hoverFeature = {
     const { documents, regions, projects, cores, clientCapabilities, onRequest } = context;
     const markdown = prefersMarkdown(clientCapabilities);
 
-    onRequest(HoverRequest.type, async ({ textDocument, position }) => {
+    onRequest(HoverRequest.type, async ({ textDocument, position }, token) => {
       const document = documents.get(textDocument.uri);
       if (!document) {
         return null;
@@ -67,15 +73,44 @@ export const hoverFeature = {
             bridgeParser: async () => (await core.bridgeParser?.()) ?? null,
           }),
       });
-      if (!result) {
+      const hover = await withJavaScript(result, javascriptContext(context.javascript, document, offset, map, token));
+      if (!hover) {
         return null;
       }
       return {
         contents: markdown
-          ? { kind: MarkupKind.Markdown, value: result.markdown }
-          : { kind: MarkupKind.PlainText, value: toPlainText(result.markdown) },
-        range: document.rangeAt(result.start, result.end),
+          ? { kind: MarkupKind.Markdown, value: hover.markdown }
+          : { kind: MarkupKind.PlainText, value: toPlainText(hover.markdown) },
+        range: document.rangeAt(hover.start, hover.end),
       };
     });
   },
 };
+
+/**
+ * The Avenx hover with TypeScript's quick info: the quick info alone where
+ * there is no Avenx hover; the Avenx hover plus the type where both describe
+ * the same name.
+ * @param {{ markdown: string, start: number, end: number } | null} avenx
+ * @param {import('../javascript/features.js').JavaScriptContext | null} javascript
+ * @returns {Promise<{ markdown: string, start: number, end: number } | null>}
+ */
+async function withJavaScript(avenx, javascript) {
+  const info = javascript ? await quickInfoAt(javascript) : null;
+  if (!info) {
+    return avenx;
+  }
+  if (!avenx) {
+    return { markdown: quickInfoMarkdown(info), start: info.start, end: info.end };
+  }
+  if (info.start < avenx.start || info.end > avenx.end) {
+    return avenx; // about something else, e.g. the tag around the name
+  }
+  // `let count: number` → `count: number`; nothing when the Avenx hover says that already.
+  const type = info.signature.replace(/^(?:\([\w ]+\)|let|const|var|function)\s+/, '');
+  // TypeScript writes `{ id: number; name: string; }` over lines, avenx-core `{ id: number; name: string }`.
+  const normal = (text) => text.replace(/\s+/g, ' ').replace(/;\s*}/g, ' }');
+  return normal(avenx.markdown).includes(normal(type))
+    ? avenx
+    : { ...avenx, markdown: `${avenx.markdown}\n\n${quickInfoMarkdown({ signature: type })}` };
+}

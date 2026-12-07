@@ -56,6 +56,13 @@ example other JSON files, when the editor sends all of them) are ignored.
 The project root is the folder with `avenx.config.json` (or, failing that, `package.json`). Open the project folder
 itself in the editor, not a single file, so that the server sees the whole application.
 
+## What you get
+
+Diagnostics while typing, completion, hover, go to definition and references, rename, outline, folding, semantic
+tokens, formatting and quick fixes for Avenx templates and declarations; in `<action>` bodies and template
+expressions also JavaScript completion (`console.`, `items.map`), types on hover and signature help (`Math.max(`),
+from TypeScript, which the server bundles. Signature help needs a client that asks for it: the guides say how.
+
 ## Configuration
 
 **Initialization options** (`initializationOptions`, sent once at start):
