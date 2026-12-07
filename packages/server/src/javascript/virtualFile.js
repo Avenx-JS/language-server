@@ -1,5 +1,5 @@
 /**
- * The virtual JavaScript file of a component or page (#40, follow-up 2 of the
+ * The virtual JavaScript file of a component or page (#35, follow-up 2 of the
  * JavaScript spike #20, option A of docs/design/javascript-in-components.md).
  *
  * The TypeScript language service (#36) runs on this file to give action

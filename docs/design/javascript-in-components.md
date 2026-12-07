@@ -1,15 +1,15 @@
 # JavaScript features in action bodies and expressions
 
-Status: proposed, awaiting maintainer review · Spike for "JavaScript in components" (milestone M2) · Depends on the
-region model (#6)
+Status: accepted and implemented (follow-ups #34–#39) · Spike #20 for "JavaScript in components" (milestone M2) ·
+Depends on the region model (#6) · Two [open questions](#open-questions-for-review) still need a maintainer decision
 
 ## Decision
 
 Implement **option A**, a virtual JavaScript file per component with the TypeScript language service on it. Ship it
 in two steps:
 
-1. **Syntax errors in action bodies, with acorn (option C).** These come first because they are small, the compiler
-   misses them today, and they need no new dependency.
+1. **Syntax errors in action bodies, with the build's own parser (option C).** These come first because they are
+   small, the compiler misses them today, and they need no new dependency.
 2. **Completion, hover and signature help through the TypeScript language service.** It runs on a generated file and
    is loaded only when it is first needed.
 
@@ -21,10 +21,10 @@ file to know a component's names.
 There are two kinds of JavaScript in a component, and avenx-core treats them differently. Any solution has to follow
 those rules, not plain JavaScript's:
 
-| Region                                                                       | What avenx-core runs                                                                                                                                                                                                                                                                                                         | Today in the editor                                                                                 |
-| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `<action>` / `<resource>` body                                               | Full JavaScript, parsed with **acorn** (`ecmaVersion: 'latest'`, `allowReturnOutsideFunction`, `allowAwaitOutsideFunction`; `lib/compiler/codegen/actions.js`). **Free identifiers are the component's scope:** `count = 0` writes state. Restricted globals (`window`, `fetch`, `setTimeout`, …) are refused at build time. | Avenx names only. A syntax error is **not reported** by `avenx check` (rc.1 and main, tried below). |
-| Template expressions (`{{ }}`, `@click`, `@if`, `data-ax-bind`, `<@for>`, …) | Avenx's own **expression language** (`lib/core/expression/parser.js`): expressions up to arrow functions, no statements, `async`, destructuring or regex literals. Only `ALLOWED_GLOBALS` (`Math`, `JSON`, `console`, …).                                                                                                    | Avenx names only. Syntax errors are reported (`AVX_R32`).                                           |
+| Region                                                                       | What avenx-core runs                                                                                                                                                                                                                                                                                                                                                                                                                | Today in the editor                                                                                 |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `<action>` / `<resource>` body                                               | Full JavaScript, parsed by `lib/compiler/codegen/actions.js` with avenx-core's **own parser** on main (`lib/compiler/parser/js/parser.js`), with **acorn** in 1.0.0-rc.1 (`ecmaVersion: 'latest'`, strict, `allowReturnOutsideFunction`, `allowAwaitOutsideFunction`). **Free identifiers are the component's scope:** `count = 0` writes state. Restricted globals (`window`, `fetch`, `setTimeout`, …) are refused at build time. | Avenx names only. A syntax error is **not reported** by `avenx check` (rc.1 and main, tried below). |
+| Template expressions (`{{ }}`, `@click`, `@if`, `data-ax-bind`, `<@for>`, …) | Avenx's own **expression language** (`lib/core/expression/parser.js`): expressions up to arrow functions, no statements, `async`, destructuring or regex literals. Only `ALLOWED_GLOBALS` (`Math`, `JSON`, `console`, …).                                                                                                                                                                                                           | Avenx names only. Syntax errors are reported (`AVX_R32`).                                           |
 
 So the targets differ by region. In both, JavaScript features should offer what the component and the allowed globals
 provide, and nothing avenx-core refuses. Syntax errors are missing only for action bodies.
@@ -52,9 +52,9 @@ it, which is where a parser that ran out of input points.
   (`checkJs`), in **every LSP client**. One implementation, owned by the server, in pure JavaScript. It reuses the
   region model and `readStateValue`.
 - **Cons:** `typescript` is a 24 MB dependency, and a project costs about 60 MB of memory. The generator has to follow
-  avenx-core's scoping rules, and it is code to maintain. TypeScript's parser is not acorn, so syntax errors still need
-  acorn to match the build exactly (see C). In a JavaScript file TypeScript appends every word of the file as a
-  `warning` completion; those, the frame's helper names and the refused globals the ES library still declares
+  avenx-core's scoping rules, and it is code to maintain. TypeScript's parser is not the build's, so syntax errors
+  still need the build's parser to match it exactly (see C). In a JavaScript file TypeScript appends every word of the
+  file as a `warning` completion; those, the frame's helper names and the refused globals the ES library still declares
   (`eval`, `Function`, `Reflect`, `Proxy`, `Symbol`, `globalThis`) must be filtered out.
 - **Effort:** M–L, about 2–3 weeks for completion, hover and signature help in both kinds of region (see the
   follow-ups).
@@ -85,14 +85,19 @@ through the language client's middleware.
 - **Editor coverage:** VS Code only.
 - **Performance:** as fast as VS Code's own JavaScript, plus one round trip.
 
-### C. Syntax only, with acorn
+### C. Syntax only, with the build's parser
 
-Parse each action body with acorn, using the options avenx-core's action codegen uses, and report what it throws.
+Parse each action body with the parser and options avenx-core's action codegen uses, and report what it throws.
+
+> **Changed since the spike:** the spike assumed acorn. avenx-js main no longer parses action bodies with acorn but
+> with its own parser (`lib/compiler/parser/js/parser.js`); 1.0.0-rc.1 still uses acorn. So option C goes through
+> avenx-core, not through acorn directly: the adapter loads whichever parser the project's avenx-core uses (see
+> [Syntax errors as built](#syntax-errors-as-built)).
 
 - **Pros:**
   - Exactly the parser and options the build uses, so the editor reports what the compiler refuses, no more and no
     less.
-  - avenx-core already depends on acorn, so no new dependency (resolve it from the project's avenx-core).
+  - No new dependency: the parser comes from the project's avenx-core (its own on main, its acorn on rc.1).
   - 0.06 ms per body.
   - Works in every editor.
   - It closes a real gap: `avenx check` does not report a syntax error in an action body today.
@@ -104,7 +109,7 @@ Parse each action body with acorn, using the options avenx-core's action codegen
 
 ### Comparison
 
-|                        | A: virtual file + TypeScript LS | B: VS Code forwarding | C: acorn, syntax only |
+|                        | A: virtual file + TypeScript LS | B: VS Code forwarding | C: build's parser     |
 | ---------------------- | ------------------------------- | --------------------- | --------------------- |
 | Completion, hover      | yes                             | yes                   | no                    |
 | Syntax errors          | yes (use C for parity)          | no                    | yes, exactly as built |
@@ -151,6 +156,25 @@ The PoC found what the implementation has to handle:
 - State types come for free from `readStateValue`. An empty initial value (`items="[]"`) can only give `any[]`, so
   there is no completion on its elements. A JSDoc type on the state key would help there (a later option, not part
   of the follow-ups).
+
+## Syntax errors as built
+
+Follow-up 1 (#34) is
+[`packages/server/src/diagnostics/javascript.js`](../../packages/server/src/diagnostics/javascript.js), with the
+parser loaded by `loadActionParser` / `AvenxCore#actionParser` in
+[`avenx/adapter.js`](../../packages/server/src/avenx/adapter.js). It differs from the issue text in these points:
+
+- **The parser comes from avenx-core.** On main the adapter imports `lib/compiler/parser/js/parser.js` and
+  `lib/compiler/parser/resourceBody.js` by file path; on 1.0.0-rc.1, which has neither, it resolves acorn from the
+  avenx-core package directory. An avenx-core with neither gets no diagnostics.
+- **Strict mode.** The bundle is `'use strict'`, so bodies are parsed as strict code (`with` and legacy octal literals
+  are errors). acorn has no option for it, so for acorn a `'use strict';` directive is prepended and offsets are
+  shifted back.
+- **Resource bodies** are parsed as the compiler sees them, after `resourceBody` (which adds a `return` to a bare
+  expression); an error inside what the compiler added lands on the nearest character of the body.
+- **Code `AVX_LS01`**, a server code (avenx-core has none), documented in the server README. Only the first error of
+  each body; none for an unnamed `<action>` (the compiler skips it), a body without its close tag, or a body where
+  avenx-core already reports an error itself.
 
 ## The virtual file as built
 
@@ -281,31 +305,36 @@ the README says so). Points the issue did not foresee:
 
 ## Follow-up issues
 
-1. **Syntax errors in action bodies (acorn).** Parse each `<action>` / `<resource>` body with avenx-core's acorn and
-   the options of its action codegen, through the adapter. Report the error at its place, under a server code, since
-   avenx-core has no code for it. Effort S. Independent of the rest.
-2. **Virtual component file.** Generate one JavaScript file per component from the region model, with an offset map:
-   state `let`s, computed `const`s, action functions, bodies with `this` as the component, template expressions with
-   `<@for>` as `for … of`. Map frame positions to the nearest copied span. Cache it per document version, like the
-   region map. Export the region model's `Builder` for it. Effort M.
-3. **TypeScript language service in the server.** Add `typescript` as a dependency and load it on the first
+All six are implemented.
+
+1. **Syntax errors in action bodies (#34).** Parse each `<action>` / `<resource>` body with the parser avenx-core's
+   action codegen uses (its own parser on main, acorn in 1.0.0-rc.1) and its options, through the adapter. Report the
+   error at its place, under a server code, since avenx-core has no code for it. Effort S. Independent of the rest.
+2. **Virtual component file (#35).** Generate one JavaScript file per component from the region model, with an offset
+   map: state `let`s, computed `const`s, action functions, bodies with `this` as the component, template expressions
+   with `<@for>` as `for … of`. Map frame positions to the nearest copied span. Cache it per document version, like
+   the region map. Export the region model's `Builder` for it. Effort M.
+3. **TypeScript language service in the server (#36).** Add `typescript` as a dependency and load it on the first
    JavaScript request. Run one service per project with a shared document registry. Load `lib.es2023` plus an ambient
-   file (`console`, `$emit`, `$refs`; `props` is in the generated file). The generated file already copies the component's `import` lines, so bridges and
-   modules resolve. Respect `useWorkspaceAvenxCore: false`, which also means no workspace TypeScript. Effort M.
-4. **JavaScript completion, hover and signature help.** Merge TypeScript's answers with the existing Avenx
+   file (`console`, `$emit`, `$refs`; `props` is in the generated file). The generated file already copies the
+   component's `import` lines, so bridges and modules resolve. Respect `useWorkspaceAvenxCore: false`, which also
+   means no workspace TypeScript. Effort M.
+4. **JavaScript completion, hover and signature help (#37).** Merge TypeScript's answers with the existing Avenx
    completion and hover in action bodies and expressions. Drop `warning` entries, frame names and refused globals
    (taken from avenx-core's `RESTRICTED_GLOBALS` through the adapter). Offer no statement keywords in template
    expressions, which are not statements. Effort M.
-5. **Go to definition into modules (optional).** Use TypeScript's definitions for names that come from imports
+5. **Go to definition into modules (#38, optional).** Use TypeScript's definitions for names that come from imports
    (bridges, helpers). Effort S, after 3.
-6. **Type checking (later, opt-in).** `checkJs` on the virtual file, behind a setting. It needs a decision on false
+6. **Type checking (#39, opt-in).** `checkJs` on the virtual file, behind a setting. It needs a decision on false
    positives (prop types are unknown; `AVX_W03` already reports undeclared names). Effort M.
 
 ## Open questions for review
 
-- Is `typescript` (24 MB) acceptable as a server dependency, loaded lazily? Follow-up 3 adds it as one and prefers the
-  workspace's copy when it is trusted and not older by major version (see
+Both still need a maintainer decision. The proposals are in #36 and #34.
+
+- Is `typescript` (24 MB) acceptable as a server dependency, loaded lazily? Follow-up 3 (#36) adds it as one and
+  prefers the workspace's copy when it is trusted and not older by major version (see
   [The TypeScript service as built](#the-typescript-service-as-built)). This needs the maintainers' sign-off before
-  it is merged.
+  it is released.
 - Should a syntax error in an action body also become an avenx-core check (upstream), so that `avenx check` and CI
-  report it too? Follow-up 1 would then use that code instead of a server code.
+  report it too? Follow-up 1 (#34) would then use that code instead of its server code `AVX_LS01`.

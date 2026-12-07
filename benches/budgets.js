@@ -45,7 +45,7 @@ export const budgets = {
     statistic: 'median',
   },
   virtualFile: {
-    label: 'Virtual JavaScript file of a fixture component (#40)',
+    label: 'Virtual JavaScript file of a fixture component (#35)',
     budget: 2,
     unit: 'ms',
     // The slowest component's median: every one must stay under the budget.

@@ -11,7 +11,7 @@
  * on a computed value in the template, the syntax error in the action body (at
  * its place in the component), and whether restricted globals (`window`,
  * `fetch`, …) are offered. It also times a cold start and a warm request after
- * an edit. The virtual file is the server's (`src/javascript/virtualFile.js`, #40);
+ * an edit. The virtual file is the server's (`src/javascript/virtualFile.js`, #35);
  * the language service part is not server code yet (#36, #37).
  */
 import ts from 'typescript';

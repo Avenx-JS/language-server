@@ -1,5 +1,5 @@
 /**
- * Syntax errors in `<action>` and `<resource>` bodies (#40, follow-up 1 of
+ * Syntax errors in `<action>` and `<resource>` bodies (#34, follow-up 1 of
  * the JavaScript spike #20).
  *
  * A body is ordinary JavaScript that the build parses; one that does not

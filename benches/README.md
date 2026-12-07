@@ -16,7 +16,7 @@ npm run bench -- --json results.json --markdown report.md
 | completion     | < 50 ms  | p95 of all `{{ }}` positions | `textDocument/completion` in the 300-line component                                                  |
 | startup        | < 1 s    | median of 5 starts           | Process start to the first diagnostics of the opened component                                       |
 | memory         | < 5 MB   | growth                       | Heap after 1000 edits minus heap after 100 (with `--expose-gc`)                                      |
-| virtualFile    | < 2 ms   | max of the medians           | Generating the virtual JavaScript file (#40) of each fixture component, in-process                   |
+| virtualFile    | < 2 ms   | max of the medians           | Generating the virtual JavaScript file (#35) of each fixture component, in-process                   |
 | javascriptCold | < 700 ms | median of 3 processes        | First TypeScript quick info in a fresh process: loading TypeScript, the service, the libraries (#36) |
 | javascriptEdit | < 20 ms  | median of 3 × 35 edits       | TypeScript quick info after an edit in an action body of the 300-line component                      |
 | javascriptHeap | < 80 MB  | max of 3 processes           | Heap of one project's service with all 21 components in its program (with `--expose-gc`)             |

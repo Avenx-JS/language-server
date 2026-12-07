@@ -1,4 +1,4 @@
-// The virtual JavaScript file of a component (#40, follow-up 2 of #20).
+// The virtual JavaScript file of a component (#35, follow-up 2 of #20).
 import { readdirSync, readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import ts from 'typescript';
