@@ -172,7 +172,7 @@ jobs:
 
       # None when a job broke before its tests; the report says so.
       - name: Download the test reports
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           pattern: compat-*
