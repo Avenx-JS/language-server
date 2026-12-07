@@ -69,6 +69,18 @@ export const budgets = {
     unit: 'MB',
     statistic: 'max of 3 processes',
   },
+  watchNodeModules: {
+    label: '1 000 created files below node_modules, dropped (#44)',
+    budget: 25,
+    unit: 'ms',
+    statistic: 'median',
+  },
+  watchChanged: {
+    label: '200 components changed on disk, one open (#44)',
+    budget: 50,
+    unit: 'ms',
+    statistic: 'median',
+  },
   memory: {
     label: 'Heap growth over 1000 edits (after the first 100)',
     // "No growth per edit": what remains after 900 more edits must be noise.

@@ -1,5 +1,6 @@
 // The diagnostics feature over a real LSP connection (in-process), with the
 // bundled avenx-core.
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ConfigurationRequest,
@@ -15,9 +16,11 @@ import {
   FileChangeType,
   PublishDiagnosticsNotification,
 } from 'vscode-languageserver/node';
+import { DEFAULT_DEBOUNCE_MS } from '../../src/diagnostics/service.js';
 import { diagnosticsFeature } from '../../src/features/diagnostics.js';
 import { documentsFeature } from '../../src/features/documents.js';
 import { projectsFeature } from '../../src/features/projects.js';
+import { WATCH_BATCH_MS } from '../../src/project/model.js';
 import { settingsFeature } from '../../src/features/settings.js';
 import { createFixture } from '../helpers/fixture.js';
 import { startInProcess, waitFor } from '../helpers/lsp.js';
@@ -522,5 +525,57 @@ describe('cross-file checks of a component and its stylesheet', () => {
     });
     await waitFor(() => w49().length === 1, TIMEOUT);
     expect(w49()[0].range.start).toEqual({ line: 1, character: 10 });
+  });
+});
+
+describe('files changed outside the editor', () => {
+  const FILES = {
+    bridge: 'src/global/session.bridge.js',
+    guard: 'src/guards/auth.guard.js',
+    app: 'src/main.app.js',
+  };
+
+  beforeEach(() => {
+    fixture.write(
+      FILES.bridge,
+      "import { bridge } from 'avenx-core/runtime';\nexport default bridge({ state: { value: '' } });\n",
+    );
+    fixture.write(
+      FILES.guard,
+      "import { AvenxGuard } from 'avenx-core/runtime';\nexport default class AuthGuard extends AvenxGuard {}\n",
+    );
+    fixture.write(FILES.app, "import { AvenxApp } from 'avenx-core/runtime';\nnew AvenxApp({ target: '#app' });\n");
+  });
+
+  const notify = (type, ...relatives) =>
+    session.client.sendNotification(DidChangeWatchedFilesNotification.type, {
+      changes: relatives.map((relative) => ({ uri: fixture.uri(relative), type })),
+    });
+
+  // The check of the whole application reads them; a closed one that changes
+  // on disk (git checkout, another editor) must not leave its results stale.
+  it.each(Object.entries(FILES))('checks the project again when a closed %s file changes', async (_, relative) => {
+    const c = await start();
+    await open(CARD, CLEAN);
+    await waitFor(() => c.diagnostics.stats.projectChecks > 0 && latest(CARD), TIMEOUT);
+    const before = c.diagnostics.stats.projectChecks;
+    fixture.write(relative, `${readFileSync(fixture.path(relative), 'utf8')}// changed\n`);
+    await notify(FileChangeType.Changed, relative);
+    await waitFor(() => c.diagnostics.stats.projectChecks > before, TIMEOUT);
+  });
+
+  it('checks nothing for 1 000 creates below node_modules', async () => {
+    const c = await start();
+    await open(CARD, CLEAN);
+    await waitFor(() => c.diagnostics.stats.projectChecks > 0 && latest(CARD), TIMEOUT);
+    const before = { ...c.diagnostics.stats };
+    const paths = Array.from({ length: 1000 }, (_, i) => `node_modules/pkg-${i}/index.component.js`);
+    await notify(FileChangeType.Created, ...paths);
+    await notify(FileChangeType.Changed, ...paths);
+    // Past the batch window, the model's queue and a debounce window: anything scheduled would have run.
+    await new Promise((resolve) => setTimeout(resolve, WATCH_BATCH_MS + 50));
+    await c.projects.ready();
+    await new Promise((resolve) => setTimeout(resolve, DEFAULT_DEBOUNCE_MS + 100));
+    expect(c.diagnostics.stats).toEqual(before);
   });
 });

@@ -5,7 +5,7 @@
  */
 
 /** Suffixes in match order. */
-const SUFFIXES = [
+const SUFFIXES = Object.freeze([
   ['.component.js', 'component'],
   ['.page.js', 'page'],
   ['.component.css', 'componentCss'],
@@ -13,7 +13,14 @@ const SUFFIXES = [
   ['.app.js', 'app'],
   ['.bridge.js', 'bridge'],
   ['.guard.js', 'guard'],
-];
+]);
+
+/**
+ * The file-name suffixes of the Avenx file kinds (all but `config` and
+ * `other`), for the server's file watchers.
+ * @type {ReadonlyArray<string>}
+ */
+export const AVENX_SUFFIXES = Object.freeze(SUFFIXES.map(([suffix]) => suffix));
 
 export const CONFIG_FILE_NAME = 'avenx.config.json';
 

@@ -160,6 +160,61 @@ async function virtualFile() {
   return { value: Math.max(...medians), samples: medians };
 }
 
+/**
+ * Watched-file events (#44), in-process on the 200-component project, without
+ * the batch window: 1 000 creates below node_modules (`npm install`), which
+ * must be dropped before any work, and 200 components changed on disk with one
+ * of them open (a branch switch), which schedule one project check.
+ */
+async function watchedFiles() {
+  const { FileChangeType } = await import('vscode-languageserver/node');
+  const { DocumentStore } = await import('../packages/server/src/documents/store.js');
+  const { DiagnosticsService } = await import('../packages/server/src/diagnostics/service.js');
+  const { ProjectModel } = await import('../packages/server/src/project/model.js');
+  const project = createProject({ components: 200 });
+  const documents = new DocumentStore();
+  const projects = new ProjectModel({ documents, watchBatchMs: 0 });
+  const diagnostics = new DiagnosticsService({ documents, projects });
+  projects.onDidChangeFile((path) => diagnostics.fileChanged(path));
+  try {
+    await projects.addFolders([{ uri: uriOf(project.root) }]);
+    const open = uriOf(project.componentPath(0));
+    documents.open({
+      uri: open,
+      languageId: 'javascript',
+      version: 1,
+      text: readFileSync(project.componentPath(0), 'utf8'),
+    });
+    const flood = Array.from({ length: 1000 }, (_, i) => ({
+      uri: uriOf(`${project.root}/node_modules/pkg-${i}/lib/index-${i}.component.js`),
+      type: FileChangeType.Created,
+    }));
+    const changed = Array.from({ length: 200 }, (_, i) => ({
+      uri: uriOf(project.componentPath(i)),
+      type: FileChangeType.Changed,
+    }));
+    const measure = async (events) => {
+      const samples = [];
+      for (let run = 0; run < 30; run++) {
+        const started = performance.now();
+        await projects.handleWatchedFiles(events);
+        samples.push(performance.now() - started);
+      }
+      // The first runs warm up the JIT.
+      return samples.slice(5);
+    };
+    const floodSamples = await measure(flood);
+    const changedSamples = await measure(changed);
+    return {
+      watchNodeModules: { value: median(floodSamples), samples: floodSamples },
+      watchChanged: { value: median(changedSamples), samples: changedSamples },
+    };
+  } finally {
+    diagnostics.dispose();
+    project.dispose();
+  }
+}
+
 /** Heap growth over 1000 edits, measured in a separate process with --expose-gc. */
 function memory() {
   const script = fileURLToPath(new URL('./memory.js', import.meta.url));
@@ -199,6 +254,9 @@ if (wanted('startup')) {
 }
 if (wanted('virtualFile')) {
   measured.virtualFile = await virtualFile();
+}
+if (['watchNodeModules', 'watchChanged'].some(wanted)) {
+  Object.assign(measured, await watchedFiles());
 }
 if (['javascriptCold', 'javascriptEdit', 'javascriptHeap'].some(wanted)) {
   Object.assign(measured, javascript());

@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises';
 import { basename, dirname, relative, sep } from 'node:path';
 import { FileChangeType } from 'vscode-languageserver/node';
 import { AvenxCoreResolver, CONFIG_FILE_NAME } from '../avenx/adapter.js';
+import { detectFileKind } from '../documents/fileKind.js';
 import { formatError } from '../logger.js';
 import { isInside, pathKey, uriToPath } from './paths.js';
 import { IGNORED_DIR_NAMES, Project, walk } from './project.js';
@@ -15,6 +16,19 @@ import { IGNORED_DIR_NAMES, Project, walk } from './project.js';
  *   The open documents of the project. On `added` and `config` every one of
  *   them has to be validated again.
  */
+
+/**
+ * How long watcher events are collected before they are applied together. A
+ * branch switch or `npm install` arrives as many notifications in some
+ * clients (one per file); each project then changes once per batch.
+ */
+export const WATCH_BATCH_MS = 50;
+
+/**
+ * File kinds the registry does not track, whose appearing or vanishing still
+ * matters to the checks of the whole application.
+ */
+const UNTRACKED_KINDS = new Set(['app', 'bridge', 'guard']);
 
 /**
  * The projects of all workspace folders.
@@ -32,11 +46,19 @@ export class ProjectModel {
    * @param {import('../documents/store.js').DocumentStore} options.documents
    * @param {import('../logger.js').Logger} [options.logger]
    * @param {AvenxCoreResolver} [options.cores] Picks the avenx-core of each project.
+   * @param {number} [options.watchBatchMs] See {@link WATCH_BATCH_MS}.
    */
-  constructor({ documents, logger, cores = new AvenxCoreResolver({ logger }) }) {
+  constructor({ documents, logger, cores = new AvenxCoreResolver({ logger }), watchBatchMs = WATCH_BATCH_MS }) {
     this._documents = documents;
     this._logger = logger;
     this._cores = cores;
+    this._watchBatchMs = watchBatchMs;
+    /** @type {import('vscode-languageserver/node').FileEvent[]} Collected for the next batch. */
+    this._pendingEvents = [];
+    /** @type {Promise<void> | null} */
+    this._pendingBatch = null;
+    /** @type {Set<Project> | null} Projects whose registry changed in the batch being applied. */
+    this._batchRegistry = null;
     /** @type {Map<string, string>} pathKey → folder path */
     this._folders = new Map();
     /** @type {Map<string, Project>} pathKey(root) → project */
@@ -148,29 +170,24 @@ export class ProjectModel {
 
   /**
    * Applies `workspace/didChangeWatchedFiles` events. A rename arrives as a
-   * delete followed by a create.
+   * delete followed by a create. Events are collected for
+   * {@link WATCH_BATCH_MS} and applied together; the promise resolves once
+   * the batch these events are in is applied.
    * @param {ReadonlyArray<import('vscode-languageserver/node').FileEvent>} changes
    * @returns {Promise<void>}
    */
   handleWatchedFiles(changes) {
-    return this._enqueue(async () => {
-      for (const { uri, type } of changes) {
-        const path = uriToPath(uri);
-        // "npm install" sends thousands of events; drop them before any stat.
-        if (path === null || !this._inFolder(path) || this._belowIgnoredDir(path)) {
-          continue;
-        }
-        if (basename(path) === CONFIG_FILE_NAME) {
-          await this._configEvent(path, type);
-        } else if (type === FileChangeType.Deleted) {
-          this._deleted(path);
-        } else if (type === FileChangeType.Created) {
-          await this._created(path);
-        } else if (type === FileChangeType.Changed) {
-          this._notify(this._changeListeners, path, 'file change');
-        }
-      }
+    this._pendingEvents.push(...changes);
+    // setTimeout(0) waits for the next timer tick, up to ~15 ms on Windows.
+    const wait = (resolve) =>
+      this._watchBatchMs > 0 ? setTimeout(resolve, this._watchBatchMs) : setImmediate(resolve);
+    this._pendingBatch ??= new Promise(wait).then(() => {
+      const batch = this._pendingEvents;
+      this._pendingEvents = [];
+      this._pendingBatch = null;
+      return this._enqueue(() => this._applyWatchedFiles(batch));
     });
+    return this._pendingBatch;
   }
 
   /**
@@ -193,6 +210,94 @@ export class ProjectModel {
   }
 
   // ---- internals: only called from inside the queue ----
+
+  /**
+   * One batch of watcher events. Each project's registry change is announced
+   * once, after the whole batch; each changed file is passed on once.
+   * @param {ReadonlyArray<import('vscode-languageserver/node').FileEvent>} events
+   */
+  async _applyWatchedFiles(events) {
+    /** @type {Map<string, string>} pathKey → path, for the change listeners */
+    const changed = new Map();
+    this._batchRegistry = new Set();
+    try {
+      for (const { uri, type } of events) {
+        const path = uriToPath(uri);
+        // npm install, a build or a branch switch send thousands of events,
+        // and not every client applies the watchers' glob patterns: drop what
+        // no project looks at before any stat.
+        if (path === null || this._ignoredEvent(path)) {
+          continue;
+        }
+        if (basename(path) === CONFIG_FILE_NAME) {
+          await this._configEvent(path, type);
+          continue;
+        }
+        const kind = detectFileKind(uri);
+        if (type === FileChangeType.Deleted) {
+          this._deleted(path);
+        } else if (type === FileChangeType.Created) {
+          await this._created(path);
+        }
+        // Content changes of Avenx files; bridges, guards and app files that
+        // appear or vanish (the registry does not track them) as well.
+        const relevant = type === FileChangeType.Changed ? kind !== 'other' : UNTRACKED_KINDS.has(kind);
+        if (relevant) {
+          changed.set(pathKey(path), path);
+        } else if (type === FileChangeType.Deleted) {
+          changed.delete(pathKey(path));
+        }
+      }
+    } finally {
+      const projects = this._batchRegistry;
+      this._batchRegistry = null;
+      for (const project of projects) {
+        if (this._projects.get(pathKey(project.root)) === project) {
+          this._emit(project, 'registry');
+        }
+      }
+    }
+    for (const path of changed.values()) {
+      this._notify(this._changeListeners, path, 'file change');
+    }
+  }
+
+  /**
+   * True for an event no project looks at: outside the workspace folders,
+   * below `node_modules` or `.git`, or in a project's output directory
+   * (`distDir`). Called for every event, so it compares keys as strings
+   * instead of resolving paths again (`_inFolder`, `_belowIgnoredDir`).
+   * @param {string} path
+   * @returns {boolean}
+   */
+  _ignoredEvent(path) {
+    const key = pathKey(path);
+    const below = (dir) => key === dir || key.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+    let inFolder = false;
+    for (const folder of this._folders.keys()) {
+      if (below(folder)) {
+        inFolder = true;
+        if (
+          key
+            .slice(folder.length)
+            .split(sep)
+            .some((segment) => IGNORED_DIR_NAMES.has(segment))
+        ) {
+          return true;
+        }
+      }
+    }
+    if (!inFolder) {
+      return true;
+    }
+    for (const project of this._projects.values()) {
+      const dist = pathKey(project.distPath);
+      if (dist !== pathKey(project.root) && below(dist)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /**
    * @param {() => Promise<void>} task
@@ -475,6 +580,10 @@ export class ProjectModel {
    * @param {ProjectChange['reason']} reason
    */
   _emit(project, reason) {
+    if (reason === 'registry' && this._batchRegistry) {
+      this._batchRegistry.add(project); // announced once, after the batch
+      return;
+    }
     const openDocuments =
       reason === 'removed' ? [] : this._documents.all().filter((document) => this.projectFor(document.uri) === project);
     for (const listener of this._listeners) {

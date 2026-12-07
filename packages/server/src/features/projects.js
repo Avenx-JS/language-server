@@ -4,18 +4,33 @@ import {
   DidChangeWorkspaceFoldersNotification,
   WatchKind,
 } from 'vscode-languageserver/node';
+import { AVENX_SUFFIXES, CONFIG_FILE_NAME } from '../documents/fileKind.js';
 
 /**
- * File watchers registered with the client. Content changes of sources do not
- * matter to the project model, only files and folders appearing and
- * disappearing (a renamed folder arrives as delete + create of the folder);
- * the content changes of components and pages are passed on to diagnostics.
+ * A glob for every Avenx file kind of `fileKind.js` (any name ending in
+ * `.component.js`, `.page.js`, …), built from its suffixes, so the watchers
+ * and the file kinds cannot drift apart.
+ */
+export const AVENX_FILES_GLOB = `**/*{${AVENX_SUFFIXES.join(',')}}`;
+
+/**
+ * File watchers registered with the client.
+ *
+ * - The project model needs files and folders appearing and disappearing. A
+ *   renamed or deleted folder arrives as one event for the folder (VS Code
+ *   reports no events for what was inside), and LSP has no pattern that
+ *   matches folders only, so this pattern stays "everything": narrowing it
+ *   to `.js` and `.css` files would lose renamed folders. What lies below `node_modules`,
+ *   `.git` or a project's `distDir` is dropped by the model before any work,
+ *   also for clients that send events their patterns do not match.
+ * - Content changes of every Avenx file kind go to diagnostics: a component's
+ *   stylesheet (#9), and bridges, guards and app files, which the check of
+ *   the whole application reads.
  */
 export const WATCHERS = [
-  { globPattern: '**/avenx.config.json' },
+  { globPattern: `**/${CONFIG_FILE_NAME}` },
   { globPattern: '**/*', kind: WatchKind.Create | WatchKind.Delete },
-  // Edits outside the editor of a file whose companion is open (#9).
-  { globPattern: '**/*.{component,page}.{js,css}', kind: WatchKind.Change },
+  { globPattern: AVENX_FILES_GLOB, kind: WatchKind.Change },
 ];
 
 /**

@@ -23,7 +23,10 @@ it has one, else the one bundled with the server.
   default), `--node-ipc` and `--socket=<port>`; `--version` prints the server version and the
   `avenx-core` it would use for the current directory. Node.js 20 or later.
 - **Projects** are found by their `avenx.config.json`, in every workspace folder and below. Components, pages, bridges
-  and guards are registered per project and kept up to date from file-watcher events. `avenx.config.json` is checked
+  and guards are registered per project and kept up to date from file-watcher events. Changes on disk to bridges, guards and app
+  files (not only open documents) re-check their project. Events below `node_modules`, `.git` and a project's `distDir`
+  are dropped before any work, and events arriving within 50 ms are applied as one batch (one registry update per
+  project, e.g. on a branch switch). `avenx.config.json` is checked
   against the schema of `avenx-core`.
 - **`avenx/status`**, a request for clients: the server version and, per project, the `avenx-core` and the TypeScript
   in use and where they come from.
