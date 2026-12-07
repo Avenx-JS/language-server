@@ -33,6 +33,7 @@ async function onUnmount(event) {
   }
 
 }
+export {};
 
 ---- mappings (generated ← source) ----
 644 ← 56 (7) "onMount"
@@ -72,6 +73,7 @@ void ( greeting
 login()
 });
 }
+export {};
 
 ---- mappings (generated ← source) ----
 374 ← 49 (8) "username"
@@ -142,6 +144,7 @@ void (state.showDetails
 void ( state.chartData 
 );
 }
+export {};
 
 ---- mappings (generated ← source) ----
 374 ← 115 (11) "currentView"
@@ -220,6 +223,7 @@ void ( item.name
 void (state.items.length === 0
 );
 }
+export {};
 
 ---- mappings (generated ← source) ----
 374 ← 299 (6) "rawBio"

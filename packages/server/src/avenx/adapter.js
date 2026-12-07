@@ -117,6 +117,9 @@ const STRICT_DIRECTIVE = "'use strict';";
  *   a `<resource>` body (a bare expression gets a `return`); `source` is trimmed.
  */
 
+/** The expression language's global lists (`ALLOWED_GLOBALS`), see {@link AvenxCore#allowedGlobals}. */
+export const EXPRESSION_OPS_MODULE = 'lib/core/expression/ops.js';
+
 /** Compiler defaults for the options the project model reads. */
 export const CONFIG_DEFAULTS = Object.freeze({ srcDir: 'src', distDir: 'dist' });
 
@@ -483,6 +486,7 @@ export class AvenxCore {
     this._catalogue = undefined;
     this._bridgeParser = undefined;
     this._actionParser = undefined;
+    this._allowedGlobals = undefined;
   }
 
   /**
@@ -567,6 +571,24 @@ export class AvenxCore {
       })
       .catch(() => null);
     return this._bridgeParser;
+  }
+
+  /**
+   * The globals avenx-core lets expressions name (`ALLOWED_GLOBALS` of
+   * `lib/core/expression/ops.js`, the same in 1.0.0-rc.1 and on main),
+   * loaded on first use.
+   * @returns {Promise<string[] | null>} Null when this version lacks the module.
+   */
+  async allowedGlobals() {
+    this._allowedGlobals ??= import(pathToFileURL(join(this.dir, ...EXPRESSION_OPS_MODULE.split('/'))).href)
+      .then((module) => {
+        const globals = module.ALLOWED_GLOBALS;
+        return globals instanceof Set || Array.isArray(globals)
+          ? [...globals].filter((name) => typeof name === 'string')
+          : null;
+      })
+      .catch(() => null);
+    return this._allowedGlobals;
   }
 
   /**

@@ -62,6 +62,7 @@ describe('initialize', () => {
       'semanticTokens',
       'formatting',
       'codeActions',
+      'javascript',
       'status',
     ]);
     const { capabilities } = await start().initialize();

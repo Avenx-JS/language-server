@@ -51,6 +51,24 @@ export const budgets = {
     // The slowest component's median: every one must stay under the budget.
     statistic: 'max of medians',
   },
+  javascriptCold: {
+    label: 'First TypeScript answer: load, service, libraries (#36)',
+    budget: 700,
+    unit: 'ms',
+    statistic: 'median of 3 processes',
+  },
+  javascriptEdit: {
+    label: 'TypeScript answer after an edit of a 300-line component (#36)',
+    budget: 20,
+    unit: 'ms',
+    statistic: 'median',
+  },
+  javascriptHeap: {
+    label: "Heap of one project's TypeScript service, 21 components (#36)",
+    budget: 80,
+    unit: 'MB',
+    statistic: 'max of 3 processes',
+  },
   memory: {
     label: 'Heap growth over 1000 edits (after the first 100)',
     // "No growth per edit": what remains after 900 more edits must be noise.

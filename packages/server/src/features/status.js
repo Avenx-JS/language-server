@@ -8,6 +8,9 @@ import { version } from '../version.js';
  * @property {string} rootUri The folder of the project's avenx.config.json.
  * @property {{ version: string, source: 'workspace' | 'bundled', supported: boolean, uri: string }} avenxCore
  *   The avenx-core the project is analysed with; `uri` is its folder.
+ * @property {import('../javascript/registry.js').TypeScriptStatus | null} typescript The TypeScript its
+ *   JavaScript service runs on, or would: `loaded` is false before the first JavaScript request. Null
+ *   without the javascript feature or when no TypeScript is found.
  */
 
 /**
@@ -34,13 +37,15 @@ export const StatusChangedNotification = new NotificationType('avenx/statusChang
 
 /**
  * @param {import('../project/project.js').Project} project
+ * @param {import('../javascript/registry.js').JavaScriptRegistry} [javascript]
  * @returns {ProjectStatus}
  */
-function projectStatus(project) {
+function projectStatus(project, javascript) {
   const { core } = project;
   return {
     rootUri: project.rootUri,
     avenxCore: { version: core.version, source: core.source, supported: core.supported, uri: pathToUri(core.dir) },
+    typescript: javascript?.status(project) ?? null,
   };
 }
 
@@ -51,13 +56,16 @@ function projectStatus(project) {
 export const statusFeature = {
   name: 'status',
 
-  register({ connection, projects, onRequest }) {
+  register(context) {
+    const { connection, projects, onRequest } = context;
+    // Looked up per request, so the order of the features does not matter.
+    const status = (project) => projectStatus(project, context.javascript);
     onRequest(StatusRequest, ({ uri } = {}) => {
       const project = uri ? projects.projectFor(uri) : undefined;
       return {
         server: { name: SERVER_NAME, version },
-        projects: projects.all().map(projectStatus),
-        ...(uri ? { project: project ? projectStatus(project) : null } : {}),
+        projects: projects.all().map(status),
+        ...(uri ? { project: project ? status(project) : null } : {}),
       };
     });
 

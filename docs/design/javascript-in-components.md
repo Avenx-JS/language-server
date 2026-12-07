@@ -181,9 +181,41 @@ sketch above in these points:
   its first span.
 - **Caching:** per document snapshot (one URI and version), like the region map. The file depends on the component's
   own text only.
+- **`export {};` at the end.** It makes the file a module even without `import` lines, so in one TypeScript program
+  the state, actions and frame names of one component are not globals visible in another's.
 
 Generating the file takes about 0.1 ms for the slowest fixture component, the 300-line one included (bench case
 `virtualFile`, budget 2 ms).
+
+## The TypeScript service as built
+
+Follow-up 3 hosts the language service in
+[`packages/server/src/javascript/`](../../packages/server/src/javascript): `service.js` (one project's
+`LanguageService` and its host), `registry.js` (services per project, lifecycle), `typescript.js` (which TypeScript,
+loading it) and `ambient.js` / `ambient.d.ts` (the ambient file). The `javascript` feature puts the registry into the
+feature context as `context.javascript`; the features of follow-up 4 will call `service.request(uri, name, token, run)`.
+
+- **Lazy.** Locating TypeScript reads `package.json` files only; `require` runs on the first `serviceFor`. A test
+  runs every existing request against the server and checks that TypeScript is not in the module cache afterwards.
+- **Which TypeScript.** `typescript` (`~6.0.3`) is a dependency of the server. A trusted workspace's own TypeScript is
+  preferred when its major version is at least the bundled one, the way avenx-core is resolved; with
+  `useWorkspaceAvenxCore: false` it is never loaded. `avenx/status` reports `typescript: { version, source, loaded }`
+  per project.
+- **Generated file names.** `<component>.__ax.js` next to the real file, so imports resolve relative to it. Versions
+  are the document version for open components and a counter per disk snapshot for closed ones; other files use their
+  modification time.
+- **Ambient file.** `ambient.d.ts` (`console`, `$emit`, `$refs`) plus `declare var name: any;` for the bare helpers
+  of the project's avenx-core metadata and its `ALLOWED_GLOBALS` (read through the adapter) that `lib.es2023` does not
+  declare. `props` stays in the generated file, as above.
+- **Shared registry, idle disposal.** One `DocumentRegistry` per TypeScript installation, shared by the services of all
+  projects. A service is disposed 5 minutes after its project's last document closed, when the project is removed or
+  its configuration changes, and replaced when TypeScript threw.
+- **Cancellation.** The LSP token reaches TypeScript through the host's `getCancellationToken`; a cancelled request is
+  answered with `RequestCancelled`.
+
+Measured (bench cases `javascriptCold`, `javascriptEdit`, `javascriptHeap`): the first answer, TypeScript loading
+included, about 270 ms (budget 700 ms); an answer after an edit of the 300-line component about 14 ms (budget 20 ms);
+the heap of a project of 21 components about 33 MB (budget 80 MB), well under the 60 MB estimated above.
 
 ## Follow-up issues
 
@@ -209,7 +241,9 @@ Generating the file takes about 0.1 ms for the slowest fixture component, the 30
 
 ## Open questions for review
 
-- Is `typescript` (24 MB) acceptable as a server dependency, loaded lazily? The alternative is to look for it in the
-  workspace first and fall back to the bundled copy, the way avenx-core is resolved.
+- Is `typescript` (24 MB) acceptable as a server dependency, loaded lazily? Follow-up 3 adds it as one and prefers the
+  workspace's copy when it is trusted and not older by major version (see
+  [The TypeScript service as built](#the-typescript-service-as-built)). This needs the maintainers' sign-off before
+  it is merged.
 - Should a syntax error in an action body also become an avenx-core check (upstream), so that `avenx check` and CI
   report it too? Follow-up 1 would then use that code instead of a server code.

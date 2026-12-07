@@ -2,6 +2,7 @@ import { completionFeature } from './completion.js';
 import { diagnosticsFeature } from './diagnostics.js';
 import { documentsFeature } from './documents.js';
 import { hoverFeature } from './hover.js';
+import { javascriptFeature } from './javascript.js';
 import { navigationFeature } from './navigation.js';
 import { outlineFeature } from './outline.js';
 import { renameFeature } from './rename.js';
@@ -53,6 +54,9 @@ import { settingsFeature } from './settings.js';
  *   Where the cursor is: the regions of a document (declaration, template, expression, …), cached per version.
  * @property {import('../diagnostics/service.js').DiagnosticsService} [diagnostics]
  *   The `avenx check` diagnostics of the open documents; set by the diagnostics feature.
+ * @property {import('../javascript/registry.js').JavaScriptRegistry} [javascript]
+ *   The TypeScript language service per project, on the components' generated JavaScript files; set by the
+ *   javascript feature. TypeScript is loaded on the first `serviceFor`, never before.
  * @property {Record<string, unknown>} initializationOptions
  *   The client's `initializationOptions`, always an object.
  * @property {import('../settings.js').SettingsStore} settings
@@ -91,5 +95,6 @@ export const features = Object.freeze([
   semanticTokensFeature,
   formattingFeature,
   codeActionsFeature,
+  javascriptFeature,
   statusFeature,
 ]);

@@ -25,8 +25,13 @@ it has one, else the one bundled with the server.
 - **Projects** are found by their `avenx.config.json`, in every workspace folder and below. Components, pages, bridges
   and guards are registered per project and kept up to date from file-watcher events. `avenx.config.json` is checked
   against the schema of `avenx-core`.
-- **`avenx/status`**, a request for clients: the server version and, per project, the `avenx-core` in use and where it
-  comes from.
+- **`avenx/status`**, a request for clients: the server version and, per project, the `avenx-core` and the TypeScript
+  in use and where they come from.
+- **A TypeScript language service** for the JavaScript in components, the base of the upcoming JavaScript completion
+  and hover. `typescript` is a new dependency of the server, imported on the first JavaScript request only. A project's
+  own TypeScript is preferred when it has the bundled major version or newer, and never loaded with
+  `useWorkspaceAvenxCore: false`. One service per project, disposed after 5 minutes without an open document. See
+  [JavaScript service](packages/server/README.md#javascript-service).
 - **Editor guides** for Neovim, Zed, Helix, Sublime Text and JetBrains IDEs (LSP4IJ) in `docs/editors/`.
 
 ### Added — language features

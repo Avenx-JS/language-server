@@ -158,6 +158,26 @@ function memory() {
   return { value: result.growth, samples: [result.before, result.after] };
 }
 
+/**
+ * The TypeScript service (#36), measured by javascript.js in fresh processes:
+ * TypeScript loads once per process, so each gives one cold sample.
+ */
+function javascript() {
+  const script = fileURLToPath(new URL('./javascript.js', import.meta.url));
+  const runs = [1, 2, 3].map(() => {
+    const output = execFileSync(process.execPath, ['--expose-gc', script], { encoding: 'utf8' });
+    return JSON.parse(output.trim().split('\n').at(-1));
+  });
+  // The first edits after the cold request still warm up the JIT.
+  const edits = runs.flatMap((run) => run.edits.slice(5));
+  const heaps = runs.map((run) => run.heap);
+  return {
+    javascriptCold: { value: median(runs.map((run) => run.cold)), samples: runs.map((run) => run.cold) },
+    javascriptEdit: { value: median(edits), samples: edits },
+    javascriptHeap: { value: Math.max(...heaps), samples: heaps },
+  };
+}
+
 const wanted = (name) => !args.only || args.only.includes(name);
 /** @type {Record<string, { value: number, samples: number[] }>} */
 const measured = {};
@@ -169,6 +189,9 @@ if (wanted('startup')) {
 }
 if (wanted('virtualFile')) {
   measured.virtualFile = await virtualFile();
+}
+if (['javascriptCold', 'javascriptEdit', 'javascriptHeap'].some(wanted)) {
+  Object.assign(measured, javascript());
 }
 if (wanted('memory')) {
   measured.memory = memory();

@@ -45,6 +45,8 @@ describe('avenx/status', () => {
           supported: true,
           uri: pathToFileURL(BUNDLED.dir).href,
         },
+        // Without the javascript feature.
+        typescript: null,
       },
     ]);
     expect(status).not.toHaveProperty('project');

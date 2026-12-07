@@ -37,8 +37,10 @@ Guides for Neovim, Zed, Helix, Sublime Text and JetBrains IDEs (LSP4IJ), with th
 Two custom messages let a client show the server state without parsing log lines:
 
 - `avenx/status` (request, params `{ uri?: string }`) answers
-  `{ server: { name, version }, projects: [{ rootUri, avenxCore: { version, source, supported, uri } }], project? }`.
+  `{ server: { name, version }, projects: [{ rootUri, avenxCore: { version, source, supported, uri }, typescript }], project? }`.
   `source` is `workspace` or `bundled`. With a `uri`, `project` is the project of that file, or `null`.
+  `typescript` is `{ version, source, loaded }`, the TypeScript of the project's JavaScript service (see
+  [JavaScript service](#javascript-service)); `loaded` stays `false` until the first JavaScript request.
 - `avenx/statusChanged` (notification, no params) is sent when projects appear, disappear or change their
   configuration; ask `avenx/status` again.
 
@@ -54,6 +56,28 @@ Loading the project's `avenx-core` runs code from the workspace. Clients should 
 for untrusted workspaces.
 
 All calls into `avenx-core` go through [`src/avenx/adapter.js`](src/avenx/adapter.js); no other module imports it.
+
+### JavaScript service
+
+Action bodies and template expressions are JavaScript. For them the server hosts TypeScript's language service
+([`src/javascript/`](src/javascript)), which the JavaScript completion, hover and signature help build on. It does not
+answer requests of its own yet.
+
+- **Loaded on demand.** `typescript` is imported on the first JavaScript request, never at startup: a server that is
+  only asked about markup never loads it. The log says which TypeScript was loaded (`info`) and how long each request
+  took (`debug`).
+- **Which TypeScript.** The one bundled with the server, or the project's own when it has one of the same major
+  version or newer. With `useWorkspaceAvenxCore: false` the workspace's TypeScript is never loaded, since loading it
+  runs its code. `avenx/status` reports the version and source per project.
+- **What it sees.** Each component or page as a generated JavaScript file next to the real one
+  (`counter.component.js.__ax.js`), so its `import` lines resolve to the bridges and modules on disk. Only the
+  `es2023` library is loaded (no DOM, no Node), plus a declaration file of what avenx-core provides at run time:
+  `console`, `$emit`, `$refs`, the bare helpers (`$route`, `$watch`, …) and the globals avenx-core allows.
+- **Memory.** One service per project; the services of one TypeScript share their parsed library files. A project
+  without an open document for 5 minutes loses its service, as does a removed project or one whose
+  `avenx.config.json` changes; the next request makes a new one.
+- **Errors.** A cancelled request is answered with `RequestCancelled`. If TypeScript throws, the request is answered
+  with an LSP error and the next one gets a new service.
 
 ### Initialization options
 
@@ -171,8 +195,9 @@ gets no `AVX_LS01` diagnostics.
 ### Performance
 
 Budgets (NFR-2): diagnostics of a 300-line component in < 200 ms, completion in < 50 ms (p95), first diagnostics
-< 1 s after the start on a 200-component project, and no memory growth per edit. The [benchmarks](../../benches)
-measure them in CI and fail beyond +20 %.
+< 1 s after the start on a 200-component project, and no memory growth per edit. For the JavaScript service: the
+first answer (TypeScript loading included) in < 700 ms, one after an edit in < 20 ms, < 80 MB of heap per project.
+The [benchmarks](../../benches) measure them in CI and fail beyond +20 %.
 
 - **What runs where.** The check of the component you type in runs on the main thread and takes tens of
   milliseconds. The whole-project check (`avenx check`, which compiles every file) runs in a worker thread

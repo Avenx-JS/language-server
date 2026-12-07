@@ -51,6 +51,10 @@
  * JavaScript identifier, is declared once / not at all; its expression or body
  * is still copied, under a frame name. Broken components still give a file:
  * what the region model could not read is simply not there.
+ *
+ * The file ends with `export {};`: it is a module even without `import`
+ * lines, so the language service (#36) keeps each component's names to its
+ * own file.
  */
 import { CodeBuilder, readForHeader } from '../regions/virtual.js';
 import { getRegions } from '../regions/model.js';
@@ -234,6 +238,9 @@ export function generateVirtualFile(map, { readStateValue = null } = {}) {
     template(out, text, region.children);
     out.append('}\n');
   }
+  // A module, also without `import` lines: the names of one component must not
+  // be globals that other components' files see in the same TypeScript program.
+  out.append('export {};\n');
 
   return new VirtualFile(out.text, out.segments, text);
 }
