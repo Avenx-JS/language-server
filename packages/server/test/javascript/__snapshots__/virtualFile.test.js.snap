@@ -1,0 +1,244 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the doc fixtures > chart-card.component.js 1`] = `
+"/**
+ * What <@for> iterates: the items of an array, set or other iterable, the
+ * entries of a map or object, 0 to n - 1 of a number.
+ * @template T
+ * @param {T} list
+ * @returns {T extends number ? number[] : T extends Iterable<infer U> ? U[] : T extends object ? Array<[string, T[keyof T]]> : any[]}
+ */
+function __ax_each(list) {
+  return /** @type {any} */ ([]);
+}
+const state = {  };
+const props = /** @type {Record<string, any>} */ ({});
+/** @typedef {{ state: typeof state; props: typeof props; onMount: typeof onMount; onUnmount: typeof onUnmount } & Record<string, any>} __ax_Component */
+/** @this {__ax_Component} */
+async function onMount(event) {
+
+  // Access root element safely inside onMount
+  const rootNode = this.$element; // or this.el
+  console.log('Component root tag:', rootNode.tagName);
+
+  // Attach third-party library (e.g. Chart.js, Tippy.js, D3)
+  this.chartInstance = new Chart(rootNode.querySelector('.canvas'), { ... });
+
+}
+/** @this {__ax_Component} */
+async function onUnmount(event) {
+
+  if (this.chartInstance) {
+    this.chartInstance.destroy();
+  }
+
+}
+
+---- mappings (generated ← source) ----
+644 ← 56 (7) "onMount"
+661 ← 65 (293) "\\n  // Access root element safely inside onMount\\n  const rootNode = this.$element; // or this.el\\n  console.log('Component root tag:', rootNode.tagName);\\n\\n  // Attach third-party library (e.g. Chart.js, Tippy.js, D3)\\n  this.chartInstance = new Chart(rootNode.querySelector('.canvas'), { ... });\\n"
+1002 ← 383 (9) "onUnmount"
+1021 ← 394 (67) "\\n  if (this.chartInstance) {\\n    this.chartInstance.destroy();\\n  }\\n"
+"
+`;
+
+exports[`the doc fixtures > greet.component.js 1`] = `
+"/**
+ * What <@for> iterates: the items of an array, set or other iterable, the
+ * entries of a map or object, 0 to n - 1 of a number.
+ * @template T
+ * @param {T} list
+ * @returns {T extends number ? number[] : T extends Iterable<infer U> ? U[] : T extends object ? Array<[string, T[keyof T]]> : any[]}
+ */
+function __ax_each(list) {
+  return /** @type {any} */ ([]);
+}
+let username = "Guest";
+let isLoggedIn = false;
+const state = { username, isLoggedIn };
+const props = /** @type {Record<string, any>} */ ({});
+const greeting = (isLoggedIn ? 'Welcome back, ' + username : 'Hello, Guest!'
+);
+/** @typedef {{ state: typeof state; props: typeof props; greeting: typeof greeting; login: typeof login } & Record<string, any>} __ax_Component */
+/** @this {__ax_Component} */
+async function login(event) {
+ state.username = "Jane Doe"; state.isLoggedIn = true; 
+}
+/** @this {__ax_Component} */
+function __ax_template_0() {
+void ( greeting 
+);
+(async (event) => {
+login()
+});
+}
+
+---- mappings (generated ← source) ----
+374 ← 49 (8) "username"
+398 ← 66 (10) "isLoggedIn"
+519 ← 104 (8) "greeting"
+531 ← 121 (58) "isLoggedIn ? 'Welcome back, ' + username : 'Hello, Guest!'"
+786 ← 198 (5) "login"
+801 ← 205 (55) " state.username = \\"Jane Doe\\"; state.isLoggedIn = true; "
+924 ← 302 (10) " greeting "
+958 ← 338 (7) "login()"
+"
+`;
+
+exports[`the doc fixtures > home.page.js 1`] = `
+"/**
+ * What <@for> iterates: the items of an array, set or other iterable, the
+ * entries of a map or object, 0 to n - 1 of a number.
+ * @template T
+ * @param {T} list
+ * @returns {T extends number ? number[] : T extends Iterable<infer U> ? U[] : T extends object ? Array<[string, T[keyof T]]> : any[]}
+ */
+function __ax_each(list) {
+  return /** @type {any} */ ([]);
+}
+let currentView = "ProfileCard";
+const state = { currentView };
+const props = /** @type {Record<string, any>} */ ({});
+/** @typedef {{ state: typeof state; props: typeof props; showProfile: typeof showProfile; showSettings: typeof showSettings } & Record<string, any>} __ax_Component */
+/** @this {__ax_Component} */
+async function showProfile(event) {
+ state.currentView = 'ProfileCard'; 
+}
+/** @this {__ax_Component} */
+async function showSettings(event) {
+ state.currentView = 'SettingsCard'; 
+}
+/** @this {__ax_Component} */
+function __ax_template_0() {
+(async (event) => {
+showProfile()
+});
+(async (event) => {
+showSettings()
+});
+void ( currentView 
+);
+(async (event) => {
+state.inputValue = event.target.value
+});
+void ( (this.props.items.length === 0)
+);
+void ( user.isMember
+);
+for (const user of __ax_each(users
+)) {
+const index = 0;
+void (user.id
+);
+void (attrName
+);
+void (value
+);
+void ( user.name 
+);
+}
+void (state.showDetails
+);
+void ( state.chartData 
+);
+}
+
+---- mappings (generated ← source) ----
+374 ← 115 (11) "currentView"
+702 ← 158 (11) "showProfile"
+723 ← 171 (36) " state.currentView = 'ProfileCard'; "
+807 ← 231 (12) "showSettings"
+829 ← 245 (37) " state.currentView = 'SettingsCard'; "
+948 ← 317 (13) "showProfile()"
+986 ← 367 (14) "showSettings()"
+1011 ← 421 (13) " currentView "
+1048 ← 479 (37) "state.inputValue = event.target.value"
+1096 ← 527 (32) " (this.props.items.length === 0)"
+1138 ← 588 (14) " user.isMember"
+1167 ← 648 (4) "user"
+1185 ← 658 (5) "users"
+1219 ← 670 (7) "user.id"
+1236 ← 694 (8) "attrName"
+1254 ← 705 (5) "value"
+1269 ← 714 (11) " user.name "
+1292 ← 772 (17) "state.showDetails"
+1319 ← 816 (17) " state.chartData "
+"
+`;
+
+exports[`the doc fixtures > template-expressions.component.js 1`] = `
+"/**
+ * What <@for> iterates: the items of an array, set or other iterable, the
+ * entries of a map or object, 0 to n - 1 of a number.
+ * @template T
+ * @param {T} list
+ * @returns {T extends number ? number[] : T extends Iterable<infer U> ? U[] : T extends object ? Array<[string, T[keyof T]]> : any[]}
+ */
+function __ax_each(list) {
+  return /** @type {any} */ ([]);
+}
+let rawBio = "<strong>Software Engineer</strong> &amp; Open Source Contributor";
+let isActive = true;
+let isSubmitting = true;
+const state = { rawBio, isActive, isSubmitting };
+const props = /** @type {Record<string, any>} */ ({});
+const label = (count ? 'some' : 'none'
+);
+/** @typedef {{ state: typeof state; props: typeof props; label: typeof label; users: typeof users; onMount: typeof onMount } & Record<string, any>} __ax_Component */
+/** @this {__ax_Component} */
+async function users() {
+
+  return fetch('/api/users').then((res) => res.json());
+
+}
+/** @this {__ax_Component} */
+async function onMount(event) {
+
+  this._timer = setInterval(() => this.state.count++, 1000);
+  window.addEventListener('resize', this.onResize);
+
+}
+/** @this {__ax_Component} */
+function __ax_template_0() {
+void ( state.rawBio 
+);
+void ( state.isSubmitting 
+);
+void ({ active: state.isActive, inactive: !state.isActive }
+);
+(async (event) => {
+save()
+});
+for (const item of __ax_each( state.items 
+)) {
+const index = 0;
+void (item.id
+);
+void ( item.name 
+);
+}
+void (state.items.length === 0
+);
+}
+
+---- mappings (generated ← source) ----
+374 ← 299 (6) "rawBio"
+455 ← 373 (8) "isActive"
+476 ← 389 (12) "isSubmitting"
+608 ← 428 (5) "label"
+617 ← 442 (23) "count ? 'some' : 'none'"
+856 ← 68 (5) "users"
+866 ← 75 (57) "\\n  return fetch('/api/users').then((res) => res.json());\\n"
+971 ← 159 (7) "onMount"
+988 ← 168 (114) "\\n  this._timer = setInterval(() => this.state.count++, 1000);\\n  window.addEventListener('resize', this.onResize);\\n"
+1170 ← 499 (14) " state.rawBio "
+1194 ← 544 (20) " state.isSubmitting "
+1224 ← 604 (53) "{ active: state.isActive, inactive: !state.isActive }"
+1301 ← 689 (6) "save()"
+1323 ← 757 (4) "item"
+1341 ← 764 (13) " state.items "
+1383 ← 782 (7) "item.id"
+1400 ← 802 (11) " item.name "
+1423 ← 855 (24) "state.items.length === 0"
+"
+`;

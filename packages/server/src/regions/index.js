@@ -1,7 +1,7 @@
 import { getRegionAt, getRegions } from './model.js';
 
 export { actionBodies, computeRegions, findRecoveryPoint, getRegionAt, getRegions, RegionMap } from './model.js';
-export { createVirtualDocument, VirtualDocument } from './virtual.js';
+export { CodeBuilder, createVirtualDocument, VirtualDocument } from './virtual.js';
 
 /**
  * The region model for the server's documents: picks the markup parser of the

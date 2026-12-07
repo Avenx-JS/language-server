@@ -67,34 +67,43 @@ export class VirtualDocument {
 }
 
 /**
- * Builds a virtual text from frame strings and copied source spans.
+ * Builds a generated text from frame code and spans copied verbatim from a
+ * source text, recording a {@link Segment} for every copy. Used for the
+ * per-region documents here and the per-component file of
+ * `javascript/virtualFile.js`.
  */
-class Builder {
-  /** @param {string} source */
+export class CodeBuilder {
+  /** @param {string} source The text spans are copied from. */
   constructor(source) {
     this.source = source;
     this.text = '';
-    /** @type {Segment[]} */
+    /** @type {Segment[]} In generated order. */
     this.segments = [];
   }
 
   /**
+   * Adds frame code: text of the generated file only, mapped to nothing.
    * @param {string} frame
    * @returns {this}
    */
-  add(frame) {
+  append(frame) {
     this.text += frame;
     return this;
   }
 
   /**
+   * Copies `source[start, end)` verbatim and records where it went. Offsets
+   * outside the source are clamped; an empty span is still recorded, so a
+   * position in an empty `{{ }}` maps.
    * @param {number} start
    * @param {number} end
    * @returns {this}
    */
   copy(start, end) {
-    this.segments.push({ generatedStart: this.text.length, sourceStart: start, length: end - start });
-    this.text += this.source.slice(start, end);
+    const from = Math.max(0, Math.min(start, this.source.length));
+    const to = Math.max(from, Math.min(end, this.source.length));
+    this.segments.push({ generatedStart: this.text.length, sourceStart: from, length: to - from });
+    this.text += this.source.slice(from, to);
     return this;
   }
 
@@ -110,28 +119,28 @@ class Builder {
  * @returns {VirtualDocument | null} Null for a region that is not JavaScript.
  */
 export function createVirtualDocument(source, region) {
-  const b = new Builder(source);
+  const b = new CodeBuilder(source);
   if (region.type === 'actionBody') {
-    return b.add('(async function (...args) {\n').copy(region.start, region.end).add('\n});\n').build();
+    return b.append('(async function (...args) {\n').copy(region.start, region.end).append('\n});\n').build();
   }
   if (region.type !== 'expression') {
     return null;
   }
   if (region.kind === 'event') {
-    return b.add('(async function (event) {\n').copy(region.start, region.end).add('\n});\n').build();
+    return b.append('(async function (event) {\n').copy(region.start, region.end).append('\n});\n').build();
   }
   if (region.kind === 'forHeader') {
     const loop = readForHeader(source, region.start, region.end);
     if (loop) {
-      b.add('for (const ');
+      b.append('for (const ');
       if (loop.item) b.copy(loop.item.start, loop.item.end);
-      else b.add('item');
-      b.add(' of (').copy(loop.list.start, loop.list.end).add(')) {\n');
-      if (loop.key) b.add('(').copy(loop.key.start, loop.key.end).add('\n);\n');
-      return b.add('}\n').build();
+      else b.append('item');
+      b.append(' of (').copy(loop.list.start, loop.list.end).append(')) {\n');
+      if (loop.key) b.append('(').copy(loop.key.start, loop.key.end).append('\n);\n');
+      return b.append('}\n').build();
     }
   }
-  return b.add('(\n').copy(region.start, region.end).add('\n);\n').build();
+  return b.append('(\n').copy(region.start, region.end).append('\n);\n').build();
 }
 
 /**

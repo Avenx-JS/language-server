@@ -44,6 +44,13 @@ export const budgets = {
     unit: 'ms',
     statistic: 'median',
   },
+  virtualFile: {
+    label: 'Virtual JavaScript file of a fixture component (#40)',
+    budget: 2,
+    unit: 'ms',
+    // The slowest component's median: every one must stay under the budget.
+    statistic: 'max of medians',
+  },
   memory: {
     label: 'Heap growth over 1000 edits (after the first 100)',
     // "No growth per edit": what remains after 900 more edits must be noise.

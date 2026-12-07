@@ -7,7 +7,7 @@
 //
 // Exit code 1 when a budget is exceeded beyond the tolerance.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -117,6 +117,39 @@ async function editing() {
   }
 }
 
+/**
+ * Generating the virtual JavaScript file of each component of the region and
+ * fuzz fixtures and of the 300-line component, from its regions (which the
+ * server has cached already). In-process: no server, no transport.
+ */
+async function virtualFile() {
+  const { bundledAvenxCore, loadMarkupParser } = await import('../packages/server/src/avenx/adapter.js');
+  const { computeRegions } = await import('../packages/server/src/regions/model.js');
+  const { generateVirtualFile } = await import('../packages/server/src/javascript/virtualFile.js');
+  const { largeComponent } = await import('./support/project.js');
+  const parser = await loadMarkupParser(bundledAvenxCore().dir);
+  const dirs = ['../packages/server/test/regions/fixtures/docs/', '../packages/server/test/fuzz/corpus/'];
+  const texts = [largeComponent(300)];
+  for (const dir of dirs) {
+    const url = new URL(dir, import.meta.url);
+    for (const name of readdirSync(url).filter((file) => /\.(component|page)\.js$/.test(file))) {
+      texts.push(readFileSync(new URL(name, url), 'utf8'));
+    }
+  }
+  const medians = texts.map((text) => {
+    const map = computeRegions(text, 'component', parser);
+    const samples = [];
+    for (let run = 0; run < 60; run++) {
+      const started = performance.now();
+      generateVirtualFile(map, { readStateValue: parser.readStateValue });
+      samples.push(performance.now() - started);
+    }
+    // The first runs warm up the JIT.
+    return median(samples.slice(10));
+  });
+  return { value: Math.max(...medians), samples: medians };
+}
+
 /** Heap growth over 1000 edits, measured in a separate process with --expose-gc. */
 function memory() {
   const script = fileURLToPath(new URL('./memory.js', import.meta.url));
@@ -133,6 +166,9 @@ if (wanted('diagnostics') || wanted('completion')) {
 }
 if (wanted('startup')) {
   measured.startup = await startup();
+}
+if (wanted('virtualFile')) {
+  measured.virtualFile = await virtualFile();
 }
 if (wanted('memory')) {
   measured.memory = memory();

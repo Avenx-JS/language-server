@@ -6,7 +6,9 @@ export default defineConfig({
     environment: 'node',
     coverage: {
       provider: 'v8',
-      all: true,
+      // Files below `include` that no test loads count as uncovered (the
+      // default in Vitest 3; Vitest 4 removed the `all` option and always does).
+      //
       // bin/ stays a thin wrapper around src/ and is exercised by a spawn test,
       // which v8 cannot instrument across processes.
       include: ['packages/*/src/**/*.js'],

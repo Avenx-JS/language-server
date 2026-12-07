@@ -10,12 +10,13 @@ npm run bench -- --only completion              # one (repeatable)
 npm run bench -- --json results.json --markdown report.md
 ```
 
-| Benchmark   | Budget   | Statistic                    | What is measured                                                                |
-| ----------- | -------- | ---------------------------- | ------------------------------------------------------------------------------- |
-| diagnostics | < 200 ms | median of 20 edits           | `didChange` of the 300-line component to its `publishDiagnostics` (no debounce) |
-| completion  | < 50 ms  | p95 of all `{{ }}` positions | `textDocument/completion` in the 300-line component                             |
-| startup     | < 1 s    | median of 5 starts           | Process start to the first diagnostics of the opened component                  |
-| memory      | < 5 MB   | growth                       | Heap after 1000 edits minus heap after 100 (with `--expose-gc`)                 |
+| Benchmark   | Budget   | Statistic                    | What is measured                                                                   |
+| ----------- | -------- | ---------------------------- | ---------------------------------------------------------------------------------- |
+| diagnostics | < 200 ms | median of 20 edits           | `didChange` of the 300-line component to its `publishDiagnostics` (no debounce)    |
+| completion  | < 50 ms  | p95 of all `{{ }}` positions | `textDocument/completion` in the 300-line component                                |
+| startup     | < 1 s    | median of 5 starts           | Process start to the first diagnostics of the opened component                     |
+| memory      | < 5 MB   | growth                       | Heap after 1000 edits minus heap after 100 (with `--expose-gc`)                    |
+| virtualFile | < 2 ms   | max of the medians           | Generating the virtual JavaScript file (#40) of each fixture component, in-process |
 
 The run fails (exit code 1) when a measurement exceeds its budget by more than
 20 %, the tolerance for a noisy CI runner. Budgets and tolerance are in

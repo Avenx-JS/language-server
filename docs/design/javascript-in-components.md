@@ -42,7 +42,8 @@ the component. It runs `typescript`'s `LanguageService` on that file in the serv
   Free names resolve to the state `let`s, as in avenx-core;
 - template expressions are wrapped the same way. A `<@for>` becomes a `for … of`, so the loop variable gets its type;
 - only `lib.es2023` is loaded, not the DOM or Node libraries. Most refused globals then do not exist, and a small
-  ambient file declares `console`, `$emit`, `props` and `$refs`.
+  ambient file declares `console`, `$emit` and `$refs` (`props` is declared in the generated file, see
+  [The virtual file as built](#the-virtual-file-as-built)).
 
 Results map back through the offset map. A position in the generated frame maps to the end of the copied span before
 it, which is where a parser that ran out of input points.
@@ -151,6 +152,39 @@ The PoC found what the implementation has to handle:
   there is no completion on its elements. A JSDoc type on the state key would help there (a later option, not part
   of the follow-ups).
 
+## The virtual file as built
+
+Follow-up 2 implemented the generator in
+[`packages/server/src/javascript/virtualFile.js`](../../packages/server/src/javascript/virtualFile.js), with the offset
+map in [`mapping.js`](../../packages/server/src/javascript/mapping.js). The PoC now uses it. It differs from the
+sketch above in these points:
+
+- **Frame prefix `__ax_`** (with the underscore). Every name the frame declares starts with it: `__ax_each`,
+  `__ax_Component`, `__ax_template_0`, `__ax_action_0` for an action without a usable name.
+- **`state` and `props` are declared in the file.** `const state = { count, … }` over the state `let`s, because action
+  bodies write `state.count = …` as well as `count = …`; `const props = ({})` typed `Record<string, any>`, so the
+  ambient file no longer declares it.
+- **`<@for>` iterates `__ax_each(list)`**, a frame helper whose JSDoc return type follows avenx-core's loop: the items
+  of an array or other iterable, the entries of a map or object (`[key, value]`), `0 … n - 1` of a number
+  (`<@for n in 5>`). A plain `for … of` would type objects and numbers wrongly. The implicit `index` is declared in
+  every loop (unless the loop binds that name), and the second name of `(item, i)` as a number.
+- **One wrapper function per template region**, `this` typed as the component (`@this {__ax_Component}`). Event
+  handlers become `(async (event) => { … })`, because they may be statement lists (`busy = true; save()`); every other
+  expression is `void ( … );`. An empty expression gets `undefined`, so `{{ }}` still parses and still maps.
+- **Resources** become `async function name() { … }`; actions take `(event)`.
+- **Names are declared once.** A second declaration of a name, or one that is not a usable identifier (`data-x`,
+  `class`), is not declared, but its expression or body is still copied, under a frame name.
+- **The builder** is `CodeBuilder` of `regions/virtual.js` (`append` for frame code, `copy` for verbatim spans), now
+  exported.
+- **Mapping:** span ends are inclusive both ways; frame positions map to the end of the copied span before them
+  without its trailing whitespace (`toSourceNear`); a range that crosses into another span or the frame is clipped to
+  its first span.
+- **Caching:** per document snapshot (one URI and version), like the region map. The file depends on the component's
+  own text only.
+
+Generating the file takes about 0.1 ms for the slowest fixture component, the 300-line one included (bench case
+`virtualFile`, budget 2 ms).
+
 ## Follow-up issues
 
 1. **Syntax errors in action bodies (acorn).** Parse each `<action>` / `<resource>` body with avenx-core's acorn and
@@ -162,7 +196,7 @@ The PoC found what the implementation has to handle:
    region map. Export the region model's `Builder` for it. Effort M.
 3. **TypeScript language service in the server.** Add `typescript` as a dependency and load it on the first
    JavaScript request. Run one service per project with a shared document registry. Load `lib.es2023` plus an ambient
-   file (`console`, `$emit`, `props`, `$refs`). Copy the component's `import` lines into its file so bridges and
+   file (`console`, `$emit`, `$refs`; `props` is in the generated file). The generated file already copies the component's `import` lines, so bridges and
    modules resolve. Respect `useWorkspaceAvenxCore: false`, which also means no workspace TypeScript. Effort M.
 4. **JavaScript completion, hover and signature help.** Merge TypeScript's answers with the existing Avenx
    completion and hover in action bodies and expressions. Drop `warning` entries, frame names and refused globals

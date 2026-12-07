@@ -35,10 +35,15 @@ import {
   SemanticTokensRequest,
 } from 'vscode-languageserver/node';
 import { largeComponent } from '../../../../benches/support/project.js';
+import { bundledAvenxCore, loadMarkupParser } from '../../src/avenx/adapter.js';
+import { detectFileKind } from '../../src/documents/fileKind.js';
+import { generateVirtualFile } from '../../src/javascript/virtualFile.js';
+import { computeRegions } from '../../src/regions/model.js';
 import { createFixture } from '../helpers/fixture.js';
 import { startInProcess, waitFor } from '../helpers/lsp.js';
 
 const RUNS = Number(process.env.FUZZ_RUNS ?? 15);
+const markupParser = await loadMarkupParser(bundledAvenxCore().dir);
 const CORPUS = new URL('./corpus/', import.meta.url);
 
 /** Where each corpus file goes in the project, as `avenx generate` lays it out. */
@@ -287,6 +292,12 @@ describe('fuzz: random edits of real components', () => {
               textDocument: { uri, version },
               contentChanges: [{ range, text: change.insert }],
             });
+            // The virtual JavaScript file (not wired into a request yet) is generated from every version.
+            const kind = detectFileKind(uri);
+            if (kind === 'component' || kind === 'page') {
+              const regions = computeRegions(text, kind, markupParser);
+              expect(() => generateVirtualFile(regions, { readStateValue: markupParser.readStateValue })).not.toThrow();
+            }
             const offset = Math.floor(at * text.length);
             const position = positionAt(text, offset);
             await send(request, uri, position, { start: positionAt(text, Math.max(0, offset - 20)), end: position });
