@@ -60,8 +60,8 @@ itself in the editor, not a single file, so that the server sees the whole appli
 
 Diagnostics while typing, completion, hover, go to definition and references, rename, outline, folding, semantic
 tokens, formatting and quick fixes for Avenx templates and declarations; in `<action>` bodies and template
-expressions also JavaScript completion (`console.`, `items.map`), types on hover and signature help (`Math.max(`),
-from TypeScript, which the server bundles. Signature help needs a client that asks for it: the guides say how.
+expressions also JavaScript completion (`console.`, `items.map`), types on hover, signature help (`Math.max(`) and go
+to (type) definition into modules and packages, from TypeScript, which the server bundles. Signature help needs a client that asks for it: the guides say how.
 
 ## Configuration
 

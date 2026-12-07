@@ -13,6 +13,16 @@
  * then answer with the Avenx results alone.
  */
 import { CompletionItemKind, CompletionItemTag, InsertTextFormat, MarkupKind } from 'vscode-languageserver/node';
+import { dirname } from 'node:path';
+import { computeLineStarts, positionAt } from '../documents/positions.js';
+import { pathToUri } from '../project/paths.js';
+import { compilerOptions, VIRTUAL_SUFFIX } from './service.js';
+
+/**
+ * @param {string} path
+ * @returns {string} The path with forward slashes, as TypeScript writes them.
+ */
+const slashes = (path) => path.replace(/\\/g, '/');
 import { FRAME_PREFIX } from './virtualFile.js';
 
 /** Regions whose text is JavaScript: action and resource bodies and template expressions. */
@@ -99,6 +109,26 @@ export function javascriptContext(registry, document, offset, map, token) {
     return null;
   }
   const service = registry.readyServiceFor(document.uri);
+  return service ? { service, document, offset, hit, token } : null;
+}
+
+/**
+ * Like {@link javascriptContext}, but waits for the project's service (and
+ * TypeScript) to be made: for requests the user makes on purpose, such as go
+ * to definition, an answer a moment later beats none.
+ * @param {import('./registry.js').JavaScriptRegistry | undefined} registry
+ * @param {import('../documents/document.js').AvenxDocument} document
+ * @param {number} offset
+ * @param {import('../regions/model.js').RegionMap} map
+ * @param {{ isCancellationRequested: boolean }} [token]
+ * @returns {Promise<JavaScriptContext | null>}
+ */
+export async function awaitJavaScriptContext(registry, document, offset, map, token) {
+  const hit = map.at(offset);
+  if (!registry || !hit || !JAVASCRIPT_REGIONS.has(hit.type)) {
+    return null;
+  }
+  const service = await registry.serviceFor(document.uri);
   return service ? { service, document, offset, hit, token } : null;
 }
 
@@ -360,6 +390,62 @@ export function signatureHelpAt(context, { triggerCharacter, isRetrigger = false
       activeSignature: help.selectedItemIndex,
       activeParameter: help.argumentIndex,
     };
+  });
+}
+
+/**
+ * Where TypeScript says the name at the cursor is defined (`definition`) or
+ * its type is (`typeDefinition`), as LSP locations: real files (modules,
+ * `.d.ts` files, packages) as they are; the component's own generated file
+ * mapped back to the component, without what only the frame declares. The
+ * TypeScript libraries and the ambient file are left out: the user did not
+ * write them, and they are not the project's code.
+ * @param {JavaScriptContext} context
+ * @param {object} options
+ * @param {'definition' | 'typeDefinition'} options.kind
+ * @param {'utf-16' | 'utf-8'} options.encoding The negotiated position encoding.
+ * @returns {Promise<import('vscode-languageserver/node').Location[] | null>}
+ */
+export function definitionAt(context, { kind, encoding }) {
+  const { document, service } = context;
+  return atCursor(context, kind, ({ ts, languageService, fileName, file, position }) => {
+    const found =
+      kind === 'typeDefinition'
+        ? languageService.getTypeDefinitionAtPosition(fileName, position)
+        : languageService.getDefinitionAtPosition(fileName, position);
+    const program = languageService.getProgram();
+    const libDir = slashes(dirname(ts.getDefaultLibFilePath(compilerOptions(ts))));
+    const locations = [];
+    for (const definition of found ?? []) {
+      const name = slashes(definition.fileName);
+      const { start, length } = definition.textSpan;
+      if (name === fileName) {
+        const range = file.offsets.toSourceRange(start, start + length);
+        if (range && !document.text.slice(range.start, range.end).startsWith(FRAME_PREFIX)) {
+          locations.push({ uri: document.uri, range: document.rangeAt(range.start, range.end) });
+        }
+        continue;
+      }
+      const source = program?.getSourceFile(definition.fileName);
+      if (
+        !source ||
+        name === service.ambientFileName ||
+        name.endsWith(VIRTUAL_SUFFIX) ||
+        name.startsWith(`${libDir}/`) ||
+        program.isSourceFileDefaultLibrary(source)
+      ) {
+        continue; // a TypeScript library, the ambient file, another component's generated file
+      }
+      const lines = computeLineStarts(source.text);
+      locations.push({
+        uri: pathToUri(definition.fileName),
+        range: {
+          start: positionAt(source.text, lines, start, encoding),
+          end: positionAt(source.text, lines, start + length, encoding),
+        },
+      });
+    }
+    return locations.length ? locations : null;
   });
 }
 

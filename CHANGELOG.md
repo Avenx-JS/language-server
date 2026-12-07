@@ -58,7 +58,9 @@ it has one, else the one bundled with the server.
 - **Navigation**: definition, references, document highlights and implementation, across templates, stylesheets and
   component files. Go to definition and hover also follow imports: bridges and their members (`session.signedIn` in a
   template leads to the state key in `session.bridge.js`), guards, components and named exports, also from
-  `*.app.js`, bridges and guards.
+  `*.app.js`, bridges and guards. In action bodies and expressions, go to definition and the new go to type
+  definition also reach plain JavaScript modules and packages through TypeScript (`utils.formatDate`, a package's
+  `.d.ts`), never a TypeScript library file.
 - **Rename** of state keys, actions, style blocks and components, including the component's files.
 - **Outline**: document and workspace symbols, folding ranges and selection ranges.
 - **Semantic tokens** for state keys, computed values, actions, resources, loop variables, components, control-flow

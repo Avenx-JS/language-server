@@ -248,6 +248,15 @@ whose range lands outside the region at the cursor is dropped. It differs from t
 Completion in the 300-line component, TypeScript included, takes about 6 ms at p95 (bench case `completion`, which
 now waits until TypeScript answers before measuring; budget 50 ms).
 
+## Go to definition as built
+
+Follow-up 5 adds `definitionAt` to `features.js`, used by the navigation feature after the Avenx navigator answered
+nothing, for `textDocument/definition` and the new `textDocument/typeDefinition`. Definitions in real files are
+returned as they are (converted to the negotiated position encoding); those in the component's own generated file
+are mapped back, and dropped where only the frame declares them; those in another generated file, the TypeScript
+libraries or the ambient file are dropped. Unlike completion it waits for TypeScript on the first request: going to
+a definition is asked on purpose, and an answer a moment later is better than none.
+
 ## Follow-up issues
 
 1. **Syntax errors in action bodies (acorn).** Parse each `<action>` / `<resource>` body with avenx-core's acorn and

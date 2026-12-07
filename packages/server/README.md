@@ -351,6 +351,13 @@ and what they declare comes from the compiler's `BridgeParser.js`. A name the co
 `<@for>` variable, …) wins over an import of the same name, and members of members (`session.user.name`) are not
 followed. Find references and rename do not cover bridge members.
 
+In action and resource bodies and expressions, where the above finds nothing, go to definition asks TypeScript
+([JavaScript service](#javascript-service)): a name from a plain module or a package (`formatDate`, the member
+`utils.formatDate` of `import * as utils`, `pad` from `node_modules`) opens at its `.js` or `.d.ts`. Go to type
+definition (`textDocument/typeDefinition`) does the same for the name's type. Neither opens the TypeScript libraries
+(`Math.max`) or the server's ambient declarations (`console`); the first such request may take a moment while
+TypeScript loads.
+
 ### Rename
 
 Rename works on every symbol of the navigation table and changes its declaration and all uses found by find

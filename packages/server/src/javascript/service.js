@@ -88,6 +88,11 @@ export class JavaScriptService {
     this.languageService = ts.createLanguageService(this._host(), documentRegistry);
   }
 
+  /** The ambient declaration file's name in the program; not a file on disk. */
+  get ambientFileName() {
+    return this._ambientName;
+  }
+
   /**
    * The generated file's name for a component path.
    * @param {string} path
