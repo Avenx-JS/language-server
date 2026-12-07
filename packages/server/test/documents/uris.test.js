@@ -73,7 +73,8 @@ describe('the document store', () => {
     expect(documents.get(uri)).toBeUndefined();
   });
 
-  it('keeps the other spelling while the client still has one open', () => {
+  // Elsewhere the two spellings are the same URI.
+  it.runIf(WINDOWS)('keeps the other spelling while the client still has one open', () => {
     // A client that opens both spellings (it should not) closes them one by one.
     const node = fixture.uri('src/components/card.component.js');
     const vscode = fixture.vscodeUri('src/components/card.component.js');

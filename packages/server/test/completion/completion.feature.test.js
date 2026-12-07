@@ -146,9 +146,11 @@ describe('cross-file completion', () => {
     await session.client.sendNotification(DidChangeWatchedFilesNotification.type, {
       changes: [{ uri, type: FileChangeType.Created }],
     });
-    // The watcher event is applied asynchronously; no request reloads anything.
+    // The watcher event is applied asynchronously, after the batch window of
+    // the project model; no request reloads anything.
     let labels = [];
-    for (let attempt = 0; attempt < 100 && !labels.includes('PriceTag'); attempt++) {
+    const deadline = Date.now() + 5000;
+    while (!labels.includes('PriceTag') && Date.now() < deadline) {
       labels = tagLabels((await completion(position)).items);
     }
     expect(labels).toContain('PriceTag');

@@ -137,6 +137,29 @@ describe('push diagnostics', () => {
     await waitFor(() => latest(CARD).diagnostics[0]?.severity === DiagnosticSeverity.Error, TIMEOUT);
   });
 
+  it('sends no finding of the old text under the new version when a project check ends after an edit', async () => {
+    const c = await start();
+    // Hold the project check started on open until the text has changed.
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    const run = c.diagnostics._projectChecks.run.bind(c.diagnostics._projectChecks);
+    c.diagnostics._projectChecks.run = async (options) => {
+      const records = await run(options);
+      await gate;
+      return records;
+    };
+    await open(CARD, UNDECLARED);
+    await waitFor(() => codes(CARD)?.includes('AVX_W03'), TIMEOUT);
+
+    c.diagnostics.debounceMs = 300;
+    await change(CARD, 2, CLEAN);
+    release();
+    await waitFor(() => c.diagnostics.stats.projectChecks > 0 && latest(CARD).version === 2, TIMEOUT);
+    for (const params of published.get(fixture.uri(CARD)).filter(({ version }) => version === 2)) {
+      expect(params.diagnostics).toEqual([]);
+    }
+  });
+
   it('runs at most one check per debounce window while typing', async () => {
     const c = await start();
     c.diagnostics.debounceMs = 100;

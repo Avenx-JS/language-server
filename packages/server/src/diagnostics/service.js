@@ -469,7 +469,16 @@ export class DiagnosticsService {
 
     if (this._publish) {
       // What is open now: the check ran in the worker meanwhile.
-      for (const document of this._openDocumentsOf(project)) {
+      const open = this._openByPath();
+      for (const document of this._openDocumentsOf(project, open)) {
+        const unit = this._unitFor(document.uri);
+        const result = unit && this._unitResults.get(unit.key);
+        if (result && result.stamp !== this._stamp(unit, open)) {
+          // Edited meanwhile: its unit result is of the old text and would be
+          // sent under the new version. The unit check scheduled for the edit
+          // publishes both.
+          continue;
+        }
         this._publishDocument(document);
       }
     } else {

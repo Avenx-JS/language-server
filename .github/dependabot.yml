@@ -13,6 +13,12 @@ updates:
     versioning-strategy: increase
     # One PR per month for minor/patch bumps; majors get their own PR.
     groups:
+      # vitest and its plugins pin each other's exact version (peer
+      # dependency): bumped apart, each PR fails `npm ci`. A package goes to
+      # the first group it matches, so this one comes first.
+      vitest:
+        applies-to: version-updates
+        patterns: ['vitest', '@vitest/*']
       dev-dependencies:
         applies-to: version-updates
         dependency-type: development
