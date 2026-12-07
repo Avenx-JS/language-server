@@ -1,1 +1,5 @@
 * text=auto eol=lf
+
+# Deliberately CRLF, so CRLF handling is tested on every OS, not by accident of
+# the checkout (core.autocrlf). See "The fixture project" in CONTRIBUTING.md.
+packages/server/test/fixtures/basic-project/src/components/**/crlf-* text eol=crlf

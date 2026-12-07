@@ -15,14 +15,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Tests and coverage gate on every supported Node version (NFR-4).
+  # The full suite on every supported Node version (NFR-4) and on Linux,
+  # Windows and macOS. The coverage gate runs on Linux only: what is covered
+  # differs per platform (win32 branches), and on Windows v8 can count files twice.
   test:
-    name: Test + coverage (Node ${{ matrix.node-version }})
-    runs-on: ubuntu-latest
+    name: Test (${{ matrix.os }}, Node ${{ matrix.node-version }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         node-version: [20, 22, 24]
+        # Windows and macOS: paths, URI spellings, case-insensitive file
+        # systems, process spawning. The oldest and newest Node on Windows (the
+        # VS Code extension host runs Node 20), the newest on macOS.
+        include:
+          - os: windows-latest
+            node-version: 20
+          - os: windows-latest
+            node-version: 24
+          - os: macos-latest
+            node-version: 24
 
     steps:
       - name: Code checkout
@@ -40,10 +53,15 @@ jobs:
       # Runs the full suite and fails when coverage drops below the
       # thresholds in vitest.config.js.
       - name: Run tests with coverage
+        if: matrix.os == 'ubuntu-latest'
         run: npm run test:coverage
 
+      - name: Run tests
+        if: matrix.os != 'ubuntu-latest'
+        run: npm test
+
       - name: Upload coverage report
-        if: matrix.node-version == 22
+        if: matrix.os == 'ubuntu-latest' && matrix.node-version == 24
         uses: actions/upload-artifact@v7
         with:
           name: coverage

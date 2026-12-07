@@ -9,7 +9,7 @@
 import { basename } from 'node:path';
 import { CompletionItemKind, InsertTextFormat, MarkupKind } from 'vscode-languageserver/node';
 import { declaredBlocks } from '../diagnostics/place.js';
-import { pathKey, pathToUri, uriToPath } from '../project/paths.js';
+import { pathToUri, uriToPath } from '../project/paths.js';
 
 /**
  * @typedef {object} ComponentTag
@@ -152,12 +152,8 @@ export async function componentTags(project, core, documents) {
  * @returns {Promise<string | null>} Null when neither exists.
  */
 export async function readText(documents, path) {
-  const key = pathKey(path);
-  const open = documents.all().find((candidate) => {
-    const candidatePath = uriToPath(candidate.uri);
-    return candidatePath !== null && pathKey(candidatePath) === key;
-  });
-  return (open ?? (await documents.read(pathToUri(path))))?.text ?? null;
+  // The store finds the open document under any spelling of its URI.
+  return (await documents.read(pathToUri(path)))?.text ?? null;
 }
 
 // ---------------------------------------------------------------------------

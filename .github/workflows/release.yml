@@ -58,13 +58,24 @@ jobs:
 
   # The same gates as CI, on the tagged commit.
   test:
-    name: Test + coverage (Node ${{ matrix.node-version }})
+    name: Test (${{ matrix.os }}, Node ${{ matrix.node-version }})
     needs: check
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: true
       matrix:
+        os: [ubuntu-latest]
         node-version: [20, 22, 24]
+        # Windows and macOS: paths, URI spellings, case-insensitive file
+        # systems, process spawning. The oldest and newest Node on Windows (the
+        # VS Code extension host runs Node 20), the newest on macOS.
+        include:
+          - os: windows-latest
+            node-version: 20
+          - os: windows-latest
+            node-version: 24
+          - os: macos-latest
+            node-version: 24
 
     steps:
       - name: Code checkout
@@ -80,10 +91,15 @@ jobs:
         run: npm ci
 
       - name: Run tests with coverage
+        if: matrix.os == 'ubuntu-latest'
         run: npm run test:coverage
 
+      - name: Run tests
+        if: matrix.os != 'ubuntu-latest'
+        run: npm test
+
       - name: Lint and check formatting
-        if: matrix.node-version == 22
+        if: matrix.os == 'ubuntu-latest' && matrix.node-version == 22
         run: npm run lint && npm run format:check
 
   publish:

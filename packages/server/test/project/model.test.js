@@ -236,9 +236,7 @@ describe('avenx.config.json', () => {
 
   it('finds the open config under a different URI spelling', async () => {
     const path = fixture.path('apps/admin/avenx.config.json');
-    const spelled =
-      'file:///' +
-      encodeURI(path.replace(/\\/g, '/').replace(/^\//, '')).replace(/^([A-Za-z]):/, (_, d) => `${d.toLowerCase()}%3A`);
+    const spelled = fixture.vscodeUri('apps/admin/avenx.config.json');
     documents.open({ uri: spelled, languageId: 'json', version: 1, text: '{}' });
     await model.configDocumentChanged(spelled);
     expect(pathKey(admin().configPath)).toBe(pathKey(path));

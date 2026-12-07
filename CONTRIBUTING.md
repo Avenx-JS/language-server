@@ -85,7 +85,7 @@ contribution, whether it's code, documentation, bug reports, or ideas, helps imp
 
 Every push to `main` and every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 
-- **Test + coverage** on Node.js 20, 22 and 24
+- **Test** on Linux (Node.js 20, 22 and 24, with the coverage gate), Windows (Node.js 20 and 24) and macOS (Node.js 24)
 - **Lint + format** on Node.js 22
 - **CI passed**: an aggregate check that fails if any of the above fails. This is the check required for merging.
 
@@ -117,8 +117,9 @@ All paths are below `packages/server/`.
 `test/fixtures/basic-project` was created with `avenx init`, `avenx generate component counter`,
 `avenx generate component user-card`, `avenx generate page home`, `avenx generate bridge session` and
 `avenx generate guard auth` (`.vscode/` and `dist/` removed). Added by hand: the routes in `main.app.js` (one guarded by
-`AuthGuard`), `<Counter />` and `<UserCard />` on the home page, and the use of the `session` bridge in `UserCard`.
-Every file that `avenx check` reports something for is marked as broken:
+`AuthGuard`), `<Counter />` and `<UserCard />` on the home page, the use of the `session` bridge in `UserCard`, and
+`src/components/crlf/crlf-counter.component.js` (+css), a clean component with CRLF line endings (see
+`.gitattributes`). Every file that `avenx check` reports something for is marked as broken:
 
 | File                                                      | Reports                                |
 | --------------------------------------------------------- | -------------------------------------- |
@@ -126,6 +127,7 @@ Every file that `avenx check` reports something for is marked as broken:
 | `src/components/broken/unclosed.component.js`             | `AVX_W54` unterminated `{{`            |
 | `src/components/broken/unknown-block.component.js` (+css) | `AVX_W49` undeclared style block       |
 | `src/pages/broken.page.js`                                | `AVX_W46` unresolved `<NotAComponent>` |
+| `src/components/broken/crlf-undeclared.component.js`      | `AVX_W03` undeclared `missing` (CRLF)  |
 
 The other files must stay clean: the protocol tests assert that they report nothing, and the parity test compares the
 whole project. Add a broken file for a new case instead of breaking a generated one. The fixture is excluded from ESLint
@@ -243,6 +245,14 @@ Contributors work on Linux, macOS and Windows. Rules carried over from avenx-js:
 - Assert paths and URIs with forward slashes; LSP URIs are always `file:///...`.
 - Accept `\r\n` when a regex reads a checked-out file.
 - Spawn Node scripts with `process.execPath`, not `node` or a `.cmd` shim.
+- Build URIs with `pathToFileURL(path).href` (or `fixture.uri`), never by joining strings. `vscodeUri(path)` /
+  `fixture.vscodeUri` (`test/helpers/fixture.js`) give the spelling VS Code sends on Windows
+  (`file:///c%3A/Users/…`), to test that both reach the same document and project (`test/documents/uris.test.js`).
+- Checkouts are LF everywhere (`.gitattributes`). Files named `crlf-*` below
+  `test/fixtures/basic-project/src/components/` are CRLF on purpose; the region snapshot, protocol and formatting
+  tests read them. Add a CRLF case there rather than relying on `core.autocrlf`.
+
+CI runs the suite on Linux, Windows and macOS (`.github/workflows/ci.yml`).
 
 ## Releasing
 
@@ -271,7 +281,7 @@ Versions follow [SemVer](https://semver.org/); before 1.0, a minor release may c
 3. **[`release.yml`](.github/workflows/release.yml)** then:
    - checks that the tag is on `main`, names the version in `packages/server/package.json`, and that CHANGELOG.md and
      the matrix have it (`node scripts/release.js check v0.1.0` runs the same check locally);
-   - runs the tests with coverage on Node.js 20, 22 and 24, lint and format;
+   - runs the tests on the same operating systems and Node.js versions as CI, coverage on Linux, lint and format;
    - waits for a reviewer of the `npm` environment to approve, then publishes with
      [provenance](https://docs.npmjs.com/generating-provenance-statements) under the dist-tag `latest`;
    - creates the GitHub release: the CHANGELOG section, then the pull requests merged since the previous release,

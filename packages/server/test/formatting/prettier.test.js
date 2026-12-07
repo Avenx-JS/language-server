@@ -70,6 +70,42 @@ describe('formatText', () => {
     expect(formatted).toContain('<button @click="count++">+</button>');
   });
 
+  describe('CRLF files of the fixture project', () => {
+    const crlf = (name) =>
+      readFileSync(new URL(`../fixtures/basic-project/src/components/crlf/${name}`, import.meta.url), 'utf8');
+
+    it('formats them exactly as avenx format does, with LF unless the project says otherwise', async () => {
+      const css = crlf('crlf-counter.component.css');
+      const js = crlf('crlf-counter.component.js');
+      expect(css + js, 'checked out with LF: see .gitattributes').toContain('\r\n');
+      fixture = createFixture({
+        'src/components/card.component.css': css,
+        'src/components/card.component.js': js,
+        'plugin.mjs': fixedPluginSource(),
+      });
+      const fixed = (await import(pathToFileURL(fixture.path('plugin.mjs')).href)).default;
+      for (const [file, options, pluginPath] of [
+        ['src/components/card.component.css', {}, undefined],
+        ['src/components/card.component.js', { plugin: fixed }, fixture.path('plugin.mjs')],
+      ]) {
+        const formatted = await format(file, options);
+        expect(formatted, file).toBe(cli(fixture.path(''), file, pluginPath));
+        // Prettier's default endOfLine is "lf", in the CLI as here.
+        expect(formatted, file).not.toContain('\r');
+      }
+    });
+
+    it('keeps CRLF with endOfLine "auto" in .prettierrc', async () => {
+      fixture = createFixture({
+        'src/components/card.component.css': crlf('crlf-counter.component.css'),
+        '.prettierrc': { endOfLine: 'auto' },
+      });
+      const formatted = await format('src/components/card.component.css');
+      expect(formatted).toBe(cli(fixture.path(''), 'src/components/card.component.css'));
+      expect(formatted.replace(/\r\n/g, '')).not.toContain('\n');
+    });
+  });
+
   it('throws what the plugin throws (rc.1 fails on every template)', async () => {
     fixture = createFixture({ 'src/components/card.component.js': TEMPLATE });
     await expect(format('src/components/card.component.js')).rejects.toThrow();

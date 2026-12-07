@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { formatError } from '../logger.js';
+import { pathKey, uriToPath } from '../project/paths.js';
 import { AvenxDocument } from './document.js';
 import { UTF16 } from './positions.js';
 
@@ -10,6 +11,12 @@ import { UTF16 } from './positions.js';
  * Open documents are kept as immutable `AvenxDocument` snapshots. A document
  * that is not open is read from disk on demand (`read`), so cross-file
  * features see the same text the compiler would.
+ *
+ * Clients spell the URI of a file differently (`file:///c%3A/x` from VS Code,
+ * `file:///C:/x` from Node's `pathToFileURL`, which the server uses for files
+ * it finds itself), and Windows and macOS ignore case. `get` and `read` find
+ * an open document under any spelling of its file (see {@link pathKey});
+ * `change` and `close` take the URI the client opened it with.
  */
 export class DocumentStore {
   /**
@@ -24,6 +31,8 @@ export class DocumentStore {
     this._fs = fs;
     /** @type {Map<string, AvenxDocument>} */
     this._open = new Map();
+    /** @type {Map<string, string>} pathKey → URI of the open document, for other spellings. */
+    this._openUris = new Map();
     /** @type {Map<string, { mtimeMs: number, size: number, document: AvenxDocument }>} */
     this._disk = new Map();
     this._listeners = { open: new Set(), change: new Set(), close: new Set() };
@@ -35,7 +44,7 @@ export class DocumentStore {
    * @returns {AvenxDocument | undefined}
    */
   get(uri) {
-    return this._open.get(uri);
+    return this._open.get(uri) ?? this._open.get(this._openUris.get(fileKey(uri)));
   }
 
   /** @returns {AvenxDocument[]} All open documents. */
@@ -51,6 +60,10 @@ export class DocumentStore {
   open({ uri, languageId, version, text }) {
     const document = new AvenxDocument({ uri, languageId, version, text, encoding: this.encoding });
     this._open.set(uri, document);
+    const key = fileKey(uri);
+    if (key !== null) {
+      this._openUris.set(key, uri);
+    }
     this._emit('open', document);
     return document;
   }
@@ -88,6 +101,10 @@ export class DocumentStore {
       return;
     }
     this._open.delete(uri);
+    const key = fileKey(uri);
+    if (key !== null && this._openUris.get(key) === uri) {
+      this._openUris.delete(key);
+    }
     this._emit('close', document);
   }
 
@@ -111,7 +128,7 @@ export class DocumentStore {
    * @returns {Promise<{ document: AvenxDocument, value: T } | null>} null when not open or stale.
    */
   async computeForCurrent(uri, compute) {
-    const document = this._open.get(uri);
+    const document = this.get(uri);
     if (!document) {
       return null;
     }
@@ -126,7 +143,7 @@ export class DocumentStore {
    * @returns {Promise<AvenxDocument | null>} null when neither exists.
    */
   async read(uri) {
-    const open = this._open.get(uri);
+    const open = this.get(uri);
     if (open) {
       return open;
     }
@@ -206,4 +223,17 @@ export class DocumentStore {
       }
     }
   }
+}
+
+/**
+ * The key a `file:` URI is compared under, see {@link pathKey}.
+ * @param {string} uri
+ * @returns {string | null} Null for other schemes and malformed URIs.
+ */
+function fileKey(uri) {
+  if (!uri?.startsWith('file:')) {
+    return null;
+  }
+  const path = uriToPath(uri);
+  return path === null ? null : pathKey(path);
 }

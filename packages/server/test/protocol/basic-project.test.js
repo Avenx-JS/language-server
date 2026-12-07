@@ -19,6 +19,14 @@ import { AVENX_CORE_DIR, cursorIn, startProject } from '../helpers/project.js';
 /** The diagnostic each broken file of the fixture project has, and nothing else. */
 const BROKEN = {
   'src/components/broken/undeclared.component.js': { code: 'AVX_W03', line: 3, message: /"missing"/ },
+  // CRLF line endings (see .gitattributes): the same column as in the LF undeclared.component.js
+  // (where avenx-core's caret points), not shifted by the CRs of earlier lines.
+  'src/components/broken/crlf-undeclared.component.js': {
+    code: 'AVX_W03',
+    line: 8,
+    character: 7,
+    message: /"missing"/,
+  },
   'src/components/broken/unclosed.component.js': { code: 'AVX_W54', line: 3, message: /Unterminated interpolation/ },
   'src/components/broken/unknown-block.component.js': { code: 'AVX_W49', line: 1, message: /"missing-block"/ },
   'src/pages/broken.page.js': { code: 'AVX_W46', line: 4, message: /<NotAComponent>/ },
@@ -68,7 +76,14 @@ describe('basic-project', () => {
 
   describe('diagnostics', () => {
     it('reports nothing in the files avenx init and avenx generate wrote', async () => {
-      for (const name of ['counter.component.js', 'user-card.component.js', 'home.page.js', 'counter.component.css']) {
+      for (const name of [
+        'counter.component.js',
+        'user-card.component.js',
+        'home.page.js',
+        'counter.component.css',
+        'crlf-counter.component.js',
+        'crlf-counter.component.css',
+      ]) {
         const { uri } = await session.openFixture(name);
         expect(await session.diagnostics(uri), name).toEqual([]);
       }

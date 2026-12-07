@@ -1,5 +1,42 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`region splitting > CRLF fixture crlf-counter.component.css 1`] = `
+"
+cssBlock (css) 0-113 "<@css>\\r\\n    container {\\r\\n        padding: 1rem;\\r\\n    }\\r\\n\\r\\n    text {\\r\\n        font-weight: bold;\\r\\n    }\\r\\n</ @css>"
+other 113-115 "\\r\\n"
+"
+`;
+
+exports[`region splitting > CRLF fixture crlf-counter.component.js 1`] = `
+"
+declaration (state) 0-28 "<state count=\\"0\\" step=\\"1\\" />"
+template 28-32 "\\r\\n\\r\\n"
+declaration (computed) 32-76 "<computed name=\\"double\\" value=\\"count * 2\\" />"
+  expression (computed) 63-72 @ <computed value> "count * 2"
+template 76-80 "\\r\\n\\r\\n"
+declaration (action) 80-128 "<action name=\\"reset\\">\\r\\n    count = 0;\\r\\n</action>"
+  actionBody (action) 101-119 @ <action> "\\r\\n    count = 0;\\r\\n"
+template 128-334 "\\r\\n\\r\\n<div>\\r\\n    <@css container />\\r\\n    <p @css text>Count: {{ count }}, double: {{ double }}</p>\\r\\n    <button @click=\\"count += step\\">Increment</button>\\r\\n    <button @click=\\"reset()\\">Reset</button>\\r\\n</div>\\r\\n"
+  expression (interpolation) 189-196 @ <p> " count "
+  expression (interpolation) 210-218 @ <p> " double "
+  expression (event) 246-259 @ <button @click> "count += step"
+  expression (event) 301-308 @ <button @click> "reset()"
+"
+`;
+
+exports[`region splitting > CRLF fixture crlf-undeclared.component.js 1`] = `
+"
+declaration (state) 0-19 "<state count=\\"0\\" />"
+template 19-23 "\\r\\n\\r\\n"
+declaration (action) 23-71 "<action name=\\"reset\\">\\r\\n    count = 0;\\r\\n</action>"
+  actionBody (action) 44-62 @ <action> "\\r\\n    count = 0;\\r\\n"
+template 71-167 "\\r\\n\\r\\n<div>\\r\\n    <button @click=\\"reset()\\">{{ count }}</button>\\r\\n    <p>{{ missing }}</p>\\r\\n</div>\\r\\n"
+  expression (event) 102-109 @ <button @click> "reset()"
+  expression (interpolation) 113-120 @ <button> " count "
+  expression (interpolation) 142-151 @ <p> " missing "
+"
+`;
+
 exports[`region splitting > avenx-core template component.component.css 1`] = `
 "
 globalBlock (global) 0-94 "<@global>\\n    @def primary #6366f1;\\n    @def dark #1e1b4b;\\n    @def white #ffffff;\\n</ @global>"

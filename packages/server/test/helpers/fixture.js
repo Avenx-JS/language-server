@@ -4,6 +4,17 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /**
+ * The URI of an absolute path as VS Code spells it: lower-case drive letter
+ * with the colon percent-encoded (`file:///c%3A/Users/…`), where Node's
+ * `pathToFileURL` writes `file:///C:/Users/…`. Elsewhere the two agree.
+ * @param {string} path
+ * @returns {string}
+ */
+export function vscodeUri(path) {
+  return pathToFileURL(path).href.replace(/^file:\/\/\/([A-Za-z]):/, (_, drive) => `file:///${drive.toLowerCase()}%3A`);
+}
+
+/**
  * A temporary directory tree. `files` maps relative paths to contents; an
  * object value is written as JSON.
  */
@@ -13,6 +24,8 @@ export function createFixture(files = {}) {
     root,
     path: (relative) => join(root, ...relative.split('/')),
     uri: (relative) => pathToFileURL(fixture.path(relative)).href,
+    /** The URI as VS Code spells it, see {@link vscodeUri}. */
+    vscodeUri: (relative) => vscodeUri(fixture.path(relative)),
     write(relative, content = '') {
       const target = fixture.path(relative);
       mkdirSync(dirname(target), { recursive: true });
