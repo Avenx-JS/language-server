@@ -411,6 +411,16 @@ When a `.component.js` is renamed in the explorer, `workspace/willRenameFiles` u
 name registers, and the colocated test. Its stylesheet keeps its name: rename it too, or the component loses its
 styles.
 
+### Linked editing
+
+`textDocument/linkedEditingRange` returns the open and close tag-name ranges when the cursor is on either name, so the
+editor can rename both while the user types (`<user-card>` ↔ `</user-card>`, `<@for>` ↔ `</@for>`, `<action>` ↔
+`</action>`). Void, self-closing and unterminated tags are ignored. The response includes the word pattern
+`[A-Za-z@][\w\-.:@]*` so linking stops on characters that cannot belong to a tag name.
+
+VS Code leaves `editor.linkedEditing` off by default; enable it for the `avenx` language (or set it as a language
+default in the extension) to use this.
+
 ### Outline, folding and selection
 
 The outline (`textDocument/documentSymbol`, hierarchical when the client supports it) of a component or page lists

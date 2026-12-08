@@ -60,6 +60,7 @@ describe('basic-project', () => {
       definitionProvider: true,
       referencesProvider: true,
       renameProvider: expect.anything(),
+      linkedEditingRangeProvider: true,
       documentSymbolProvider: true,
       diagnosticProvider: expect.objectContaining({ identifier: 'avenx' }),
     });

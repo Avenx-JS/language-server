@@ -185,6 +185,7 @@ Link the protocol tests from the feature's issue (and its pull request).
 | Hover                     | #13           | `test/hover/hover.feature.test.js`, `test/protocol/basic-project.test.js`                                                 |
 | Definition, references    | #14           | `test/navigation/navigation.feature.test.js`, `test/protocol/basic-project.test.js`                                       |
 | Rename                    | #15           | `test/navigation/rename.feature.test.js`, `test/protocol/basic-project.test.js`                                           |
+| Linked editing            | —             | `test/linkedEditing/linkedEditing.feature.test.js`, `test/protocol/basic-project.test.js`                                 |
 | Outline, symbols, folding | #16           | `test/outline/outline.feature.test.js`, `test/protocol/basic-project.test.js`                                             |
 | Semantic tokens           | #17           | `test/highlighting/semanticTokens.feature.test.js`, `test/protocol/basic-project.test.js`                                 |
 | Formatting                | #18           | `test/formatting/formatting.feature.test.js`                                                                              |
