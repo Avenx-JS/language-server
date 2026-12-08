@@ -421,6 +421,29 @@ editor can rename both while the user types (`<user-card>` ↔ `</user-card>`, `
 VS Code leaves `editor.linkedEditing` off by default; enable it for the `avenx` language (or set it as a language
 default in the extension) to use this.
 
+### Document links
+
+`textDocument/documentLink` makes file references clickable (Ctrl+click in VS Code), without asking for a definition
+first:
+
+| Where                                                                   | Example                                                          | Opens              |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------ |
+| `import … from '…'` in components, pages, app files, bridges and guards | `'../global/session.bridge.js'`                                  | the module         |
+| `src`, `href`, `srcset` in templates; `url(…)` in `style`               | `<img src="./logo.svg">`                                         | the file           |
+| `url(…)` in `*.component.css` / `*.page.css`                            | `background: url('./bg.png')`                                    | the file           |
+| Path settings of `avenx.config.json`                                    | `srcDir`, `distDir`, `templatesDir`, `server.cert`, `server.key` | the folder or file |
+
+A reference is linked only when its target exists (an open, unsaved document counts), so a missing import stays plain
+text; the diagnostics report it. Imports resolve like go to definition (`./x`, `./x.js`, `./x/index.js`); asset URLs
+resolve against the file's folder, without query and fragment. Not linked: package specifiers
+(`'avenx-core/runtime'`, go to definition handles them), URLs with a scheme (`https:`, `data:`, editors link those
+themselves), root-relative URLs (`/logo.svg`) and values with an expression (`src="{{ dynamicSrc }}"`). Clients with
+`tooltipSupport` get `Open <path>`, relative to the project.
+
+Links are cached per document version until a file or folder is created or deleted (watched-file events), a document
+is opened or closed, or a project changes. LSP has no refresh request for document links, so an editor shows the new
+links the next time it asks: after an edit, or when the file is shown again.
+
 ### Outline, folding and selection
 
 The outline (`textDocument/documentSymbol`, hierarchical when the client supports it) of a component or page lists

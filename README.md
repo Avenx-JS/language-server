@@ -4,7 +4,7 @@ Editor support for [Avenx-JS](https://github.com/Avenx-JS/avenx-js) projects thr
 [Language Server Protocol](https://microsoft.github.io/language-server-protocol/).
 
 > **Status:** early development, not released yet. The server provides diagnostics, completion, hover, navigation,
-> rename, linked editing, outline, semantic tokens, formatting and code actions; see the
+> rename, linked editing, document links, outline, semantic tokens, formatting and code actions; see the
 > [server README](packages/server/README.md).
 
 ## Editors

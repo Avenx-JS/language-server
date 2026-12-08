@@ -68,6 +68,8 @@ it has one, else the one bundled with the server.
   `*.app.js`, bridges and guards. In action bodies and expressions, go to definition and the new go to type
   definition also reach plain JavaScript modules and packages through TypeScript (`utils.formatDate`, a package's
   `.d.ts`), never a TypeScript library file.
+- **Document links**: relative imports, asset URLs in templates and stylesheets (`src`, `href`, `srcset`, `url(…)`)
+  and the path settings of `avenx.config.json` are clickable when their target exists.
 - **Rename** of state keys, actions, style blocks and components, including the component's files.
 - **Outline**: document and workspace symbols, folding ranges and selection ranges.
 - **Semantic tokens** for state keys, computed values, actions, resources, loop variables, components, control-flow

@@ -231,3 +231,27 @@ describe('disk fallback', () => {
     expect(store._disk.has(fileUri('gone.page.js'))).toBe(false);
   });
 });
+
+describe('stat', () => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'avenx-ls-stat-')));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('tells files, directories and missing paths apart', async () => {
+    writeFileSync(join(dir, 'a.js'), '');
+    mkdirSync(join(dir, 'sub'), { recursive: true });
+    const store = new DocumentStore();
+    expect(await store.stat(join(dir, 'a.js'))).toBe('file');
+    expect(await store.stat(join(dir, 'sub'))).toBe('directory');
+    expect(await store.stat(join(dir, 'missing.js'))).toBeNull();
+  });
+
+  it('counts an open, unsaved document as a file and knows its URI', async () => {
+    const path = join(dir, 'unsaved.bridge.js');
+    const openUri = pathToFileURL(path).href;
+    const store = new DocumentStore();
+    expect(store.openUriOf(path)).toBeNull();
+    store.open({ uri: openUri, languageId: 'avenx', version: 1, text: '' });
+    expect(await store.stat(path)).toBe('file');
+    expect(store.openUriOf(path)).toBe(openUri);
+  });
+});

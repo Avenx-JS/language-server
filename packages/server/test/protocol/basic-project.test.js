@@ -8,6 +8,7 @@ import {
   CompletionRequest,
   DefinitionRequest,
   DiagnosticSeverity,
+  DocumentLinkRequest,
   DocumentSymbolRequest,
   HoverRequest,
   ReferencesRequest,
@@ -61,6 +62,7 @@ describe('basic-project', () => {
       referencesProvider: true,
       renameProvider: expect.anything(),
       linkedEditingRangeProvider: true,
+      documentLinkProvider: { resolveProvider: false },
       documentSymbolProvider: true,
       diagnosticProvider: expect.objectContaining({ identifier: 'avenx' }),
     });
@@ -204,6 +206,21 @@ describe('basic-project', () => {
       const { textDocument, position } = await session.openFixture('main.app.js', { at: 'import Auth|Guard' });
       const [location] = await session.request(DefinitionRequest.type, { textDocument, position });
       expect(file(location.uri)).toBe('src/guards/auth.guard.js');
+    });
+
+    it('links every relative import to its file, but not packages', async () => {
+      const { textDocument } = await session.openFixture('main.app.js');
+      const links = await session.request(DocumentLinkRequest.type, { textDocument });
+      expect(links.map((link) => file(link.target))).toEqual([
+        'src/components/counter/counter.component.js',
+        'src/components/user-card/user-card.component.js',
+        'src/guards/auth.guard.js',
+      ]);
+      expect(links[0].range).toEqual(range(1, 21, 1, 62));
+
+      const card = await session.openFixture('user-card.component.js');
+      const [bridge] = await session.request(DocumentLinkRequest.type, { textDocument: card.textDocument });
+      expect(file(bridge.target)).toBe('src/global/session.bridge.js');
     });
   });
 

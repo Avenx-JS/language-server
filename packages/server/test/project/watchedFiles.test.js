@@ -108,6 +108,19 @@ describe('watched-file events', () => {
     expect(shop().registry.all()).toHaveLength(before);
   });
 
+  it('passes created and deleted paths on, but not ignored ones', async () => {
+    const created = [];
+    const deleted = [];
+    model.onDidCreatePath((path) => created.push(path));
+    model.onDidDeletePath((path) => deleted.push(path));
+    fixture.write('apps/shop/src/logo.svg', '<svg/>');
+    await send(events(FileChangeType.Created, 'apps/shop/src/logo.svg', 'node_modules/pkg/x.js'));
+    fixture.remove('apps/shop/src/logo.svg');
+    await send(events(FileChangeType.Deleted, 'apps/shop/src/logo.svg'));
+    expect(created).toEqual([fixture.path('apps/shop/src/logo.svg')]);
+    expect(deleted).toEqual([fixture.path('apps/shop/src/logo.svg')]);
+  });
+
   it("drops events in a project's distDir", async () => {
     fixture.write('apps/shop/dist/bundle.component.js', '');
     fixture.write('apps/admin/app/build/new.component.js', '');

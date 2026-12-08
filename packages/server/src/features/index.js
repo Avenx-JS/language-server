@@ -3,6 +3,7 @@ import { diagnosticsFeature } from './diagnostics.js';
 import { documentsFeature } from './documents.js';
 import { hoverFeature } from './hover.js';
 import { javascriptFeature } from './javascript.js';
+import { documentLinksFeature } from './documentLinks.js';
 import { linkedEditingFeature } from './linkedEditing.js';
 import { navigationFeature } from './navigation.js';
 import { outlineFeature } from './outline.js';
@@ -95,6 +96,7 @@ export const features = Object.freeze([
   navigationFeature,
   renameFeature,
   linkedEditingFeature,
+  documentLinksFeature,
   outlineFeature,
   semanticTokensFeature,
   formattingFeature,

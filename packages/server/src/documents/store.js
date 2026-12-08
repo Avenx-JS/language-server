@@ -176,6 +176,33 @@ export class DocumentStore {
   }
 
   /**
+   * What a path on disk is. An open document counts as a file even before it
+   * is saved.
+   * @param {string} path Absolute.
+   * @returns {Promise<'file' | 'directory' | null>} null when nothing is there (or it cannot be read).
+   */
+  async stat(path) {
+    if (this._openUris.has(pathKey(path))) {
+      return 'file';
+    }
+    try {
+      const info = await this._fs.stat(path);
+      return info.isFile() ? 'file' : info.isDirectory() ? 'directory' : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The URI of the open document of a path, as the client spells it; null when it is not open.
+   * @param {string} path Absolute.
+   * @returns {string | null}
+   */
+  openUriOf(path) {
+    return this._openUris.get(pathKey(path)) ?? null;
+  }
+
+  /**
    * @param {(document: AvenxDocument) => void} listener
    * @returns {{ dispose: () => void }}
    */

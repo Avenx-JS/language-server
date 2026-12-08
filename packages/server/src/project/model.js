@@ -66,6 +66,7 @@ export class ProjectModel {
     this._queue = Promise.resolve();
     this._listeners = new Set();
     this._deleteListeners = new Set();
+    this._createListeners = new Set();
     this._changeListeners = new Set();
   }
 
@@ -107,6 +108,17 @@ export class ProjectModel {
   onDidDeletePath(listener) {
     this._deleteListeners.add(listener);
     return { dispose: () => this._deleteListeners.delete(listener) };
+  }
+
+  /**
+   * Called with the path of every file or folder created inside a workspace
+   * folder (watched-file events), before the projects are updated.
+   * @param {(path: string) => void} listener
+   * @returns {{ dispose: () => void }}
+   */
+  onDidCreatePath(listener) {
+    this._createListeners.add(listener);
+    return { dispose: () => this._createListeners.delete(listener) };
   }
 
   /**
@@ -237,6 +249,7 @@ export class ProjectModel {
         if (type === FileChangeType.Deleted) {
           this._deleted(path);
         } else if (type === FileChangeType.Created) {
+          this._notify(this._createListeners, path, 'file creation');
           await this._created(path);
         }
         // Content changes of Avenx files; bridges, guards and app files that
