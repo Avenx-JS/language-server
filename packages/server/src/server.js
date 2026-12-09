@@ -7,6 +7,7 @@ import { DocumentStore } from './documents/store.js';
 import { ProjectModel } from './project/model.js';
 import { RegionIndex } from './regions/index.js';
 import { SettingsStore } from './settings.js';
+import { StyleDefIndex } from './styles/defs.js';
 import { features as defaultFeatures } from './features/index.js';
 import { guardNotification, guardRequest } from './guard.js';
 import { createLogger, formatError, LOG_LEVELS } from './logger.js';
@@ -63,6 +64,7 @@ export function createServer(connection, { features = defaultFeatures } = {}) {
           cores,
           projects,
           regions: new RegionIndex({ cores, projects, logger }),
+          styleDefs: new StyleDefIndex({ documents, projects }),
           initializationOptions,
           workspaceFolders,
           settings: new SettingsStore({ connection, clientCapabilities, workspaceFolders, logger }),

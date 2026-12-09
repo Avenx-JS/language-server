@@ -10,6 +10,7 @@ import { companionCssPath } from '../completion/components.js';
 import { collectSymbols } from '../completion/symbols.js';
 import { declaredBlocks } from '../diagnostics/place.js';
 import { pathToUri, uriToPath } from '../project/paths.js';
+import { DEF_NAME, declaredDefs, isStandardAtRule } from '../styles/defs.js';
 
 /** Words a JavaScript name cannot be, plus what Avenx puts in scope. */
 const RESERVED = new Set([
@@ -75,6 +76,9 @@ export class Renamer {
   async rename(uri, position, newName) {
     const context = await this._renameable(uri, position);
     const { symbol } = context;
+    if (symbol.kind === 'def') {
+      newName = newName.replace(/^@/, ''); // `@brand` typed for `brand`
+    }
     if (newName === symbol.name) {
       return this._edit(new Map());
     }
@@ -141,7 +145,7 @@ export class Renamer {
     const symbol = context?.symbol;
     if (!symbol) {
       throw failed(
-        'Only state keys, computed values, actions, resources, refs, loop variables, style blocks and components can be renamed.',
+        'Only state keys, computed values, actions, resources, refs, loop variables, style blocks, @def tokens and components can be renamed.',
       );
     }
     if (symbol.kind === 'loop' && symbol.name === 'index') {
@@ -163,7 +167,9 @@ export class Renamer {
       throw failed(
         symbol.kind === 'styleBlock'
           ? `The stylesheet does not declare a block "${symbol.name}".`
-          : `"${symbol.name}" is not declared in this component.`,
+          : symbol.kind === 'def'
+            ? `@${symbol.name} is not declared with @def in any stylesheet of this project.`
+            : `"${symbol.name}" is not declared in this component.`,
       );
     }
     return context;
@@ -190,6 +196,9 @@ export class Renamer {
     if (symbol.kind === 'component') {
       return this._validateComponent(context, newName);
     }
+    if (symbol.kind === 'def') {
+      return this._validateDef(context, newName);
+    }
     if (!/^[A-Za-z_$][\w$]*$/.test(newName) || RESERVED.has(newName)) {
       return `"${newName}" is not a valid name: it must be a JavaScript identifier and not a reserved word.`;
     }
@@ -210,6 +219,23 @@ export class Renamer {
       }
     }
     return null;
+  }
+
+  /**
+   * @param {import('./navigator.js').SymbolContext} context
+   * @param {string} newName Without `@`.
+   * @returns {Promise<string | null>}
+   */
+  async _validateDef(context, newName) {
+    if (!DEF_NAME.test(newName) || newName === 'def') {
+      return `"${newName}" is not a valid @def name: use letters, digits, "-" and "_".`;
+    }
+    if (isStandardAtRule(newName)) {
+      return `@${newName} is a standard CSS at-rule, never a token.`;
+    }
+    const table = await this._navigator.defTable(context);
+    const taken = table ? table.defs.has(newName) : declaredDefs(context.document.text).some((d) => d.name === newName);
+    return taken ? `@${newName} is already declared in this project.` : null;
   }
 
   /**

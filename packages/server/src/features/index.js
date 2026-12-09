@@ -55,6 +55,8 @@ import { settingsFeature } from './settings.js';
  *   The Avenx projects of the workspace and their component registries; each project has its `core`.
  * @property {import('../regions/index.js').RegionIndex} regions
  *   Where the cursor is: the regions of a document (declaration, template, expression, …), cached per version.
+ * @property {import('../styles/defs.js').StyleDefIndex} styleDefs
+ *   The `@def` design tokens of each project's stylesheets.
  * @property {import('../diagnostics/service.js').DiagnosticsService} [diagnostics]
  *   The `avenx check` diagnostics of the open documents; set by the diagnostics feature.
  * @property {import('../javascript/registry.js').JavaScriptRegistry} [javascript]

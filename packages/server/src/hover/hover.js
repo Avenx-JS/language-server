@@ -5,6 +5,8 @@
  *   a state key with its type and initial value (`count: number = 0`) and its JSDoc;
  * - a child component tag: its file, state and props;
  * - the block name of `@css name`: that block's rules from the companion stylesheet;
+ * - an `@def` token in a stylesheet (`@primary`): its value, a swatch for a color, and the
+ *   stylesheets that declare it;
  * - a diagnostic code (`AVX_W29`, in comments too) and the diagnostics at the cursor: the
  *   `avenx explain` entry of their code;
  * - an imported bridge (`session`), its members (`session.signedIn`) and other imports, also
@@ -17,6 +19,7 @@ import { collectSymbols, loopVariablesAt } from '../completion/symbols.js';
 import { declaredBlocks } from '../diagnostics/place.js';
 import { uriToPath } from '../project/paths.js';
 import { computeRegions } from '../regions/model.js';
+import { defAt, defHover } from '../styles/defs.js';
 
 /** Lines of an action or resource body shown. */
 const BODY_LINES = 6;
@@ -37,6 +40,7 @@ const BODY_LINES = 6;
  * @property {ReadonlyArray<import('vscode-languageserver/node').Diagnostic>} diagnostics The document's current ones.
  * @property {() => Promise<import('../navigation/modules.js').ResolvedImport | null>} [resolveImport]
  *   The import-related name at the cursor and the module it leads to.
+ * @property {() => Promise<import('../styles/defs.js').DefTable>} [defs] The `@def` tokens the document sees.
  */
 
 /**
@@ -88,6 +92,10 @@ async function hoverAt(context) {
   if (code && /^AVX_[A-Z]\d+$/i.test(code.word)) {
     const entry = await context.explain(code.word);
     return entry ? { markdown: explanation(entry), start: code.start, end: code.end, codes: [entry.code] } : null;
+  }
+  if ((document.kind === 'componentCss' || document.kind === 'pageCss') && context.defs) {
+    const def = defAt(map, offset);
+    return def ? withRange(defHover(def.name, (await context.defs()).defs.get(def.name), context.root), def) : null;
   }
   if (document.kind !== 'component' && document.kind !== 'page') {
     // JavaScript modules: their import statements.
@@ -717,6 +725,7 @@ const sections = (...parts) => parts.filter(Boolean).join('\n\n');
  */
 export function toPlainText(markdown) {
   return markdown
+    .replace(/!\[[^\]]*\]\([^)]*\) ?/g, '')
     .replace(/^(`{3,})[\w-]*\n([\s\S]*?)\n\1$/gm, '$2')
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1: $2')
     .replace(/\*\*([^*]+)\*\*/g, '$1')

@@ -10,6 +10,7 @@ import { collectSymbols } from '../completion/symbols.js';
 import { declaredBlocks, styleBlockUses } from '../diagnostics/place.js';
 import { ownerOf } from '../hover/hover.js';
 import { componentTagUses, loopBinding, resolveName, scanIdentifiers } from '../navigation/symbols.js';
+import { declaredDefs, defUses, styleBodies } from '../styles/defs.js';
 
 /**
  * The token types, in legend order. Each has a standard super type, so
@@ -25,6 +26,8 @@ export const TOKEN_TYPES = [
   'controlFlow',
   'styleBlock',
   'directive',
+  // Standard: `@def` tokens of stylesheets, with `readonly`.
+  'variable',
 ];
 
 /** The token modifiers, in legend order. */
@@ -57,9 +60,10 @@ const SYMBOL_TYPES = {
  * @param {object} options
  * @param {ReadonlyArray<string>} options.lifecycleHooks
  * @param {ReadonlySet<string>} options.builtins Built-in component tags.
+ * @param {ReadonlySet<string>} [options.defNames] The project's `@def` tokens; default: the stylesheet's own.
  * @returns {Token[]}
  */
-export function computeTokens(map, kind, { lifecycleHooks, builtins }) {
+export function computeTokens(map, kind, { lifecycleHooks, builtins, defNames }) {
   const tokens = [];
   const add = (start, end, type, ...modifiers) => {
     if (end > start) {
@@ -71,6 +75,16 @@ export function computeTokens(map, kind, { lifecycleHooks, builtins }) {
   if (kind === 'componentCss' || kind === 'pageCss') {
     for (const [name, block] of declaredBlocks(text)) {
       add(block.start, block.start + name.length, 'styleBlock', 'declaration');
+    }
+    const declared = declaredDefs(text);
+    const known = defNames ?? new Set(declared.map((def) => def.name));
+    for (const def of declared) {
+      add(def.start, def.end, 'variable', 'declaration', 'readonly');
+    }
+    for (const use of defUses(text, styleBodies(map))) {
+      if (known.has(use.name)) {
+        add(use.at, use.end, 'variable', 'readonly');
+      }
     }
     return finish(tokens);
   }

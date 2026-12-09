@@ -17,7 +17,8 @@ const STYLESHEET_KINDS = new Set(['componentCss', 'pageCss']);
 /**
  * Completion of Avenx tags, their attributes, the component's own symbols in
  * expressions, child components and their props, and the companion
- * stylesheet's blocks after `@css`; in stylesheets, its sections. Closing
+ * stylesheet's blocks after `@css`; in stylesheets, its sections and, after
+ * `@` inside a section, the `@def` tokens of the whole project. Closing
  * tags are added when an open tag is finished with `>` (on-type formatting).
  *
  * `<`, `@`, a space (next attribute, block name), `"` (attribute value), `.`
@@ -58,12 +59,19 @@ export const completionFeature = {
     onRequest(CompletionRequest.type, async ({ textDocument, position, context: trigger }, token) => {
       const document = documents.get(textDocument.uri);
       if (document && STYLESHEET_KINDS.has(document.kind)) {
-        const [map, snippets] = await Promise.all([regions.regionsOf(document), snippetsFor(document.uri)]);
+        const project = projects.projectFor(document.uri);
+        const [map, snippets, table] = await Promise.all([
+          regions.regionsOf(document),
+          snippetsFor(document.uri),
+          context.styleDefs.tableFor(project, document),
+        ]);
         const items = completeStylesheet({
           document,
           offset: document.offsetAt(position),
           regionAt: (offset) => map.at(offset),
           snippets,
+          defs: table.defs,
+          root: project?.root ?? null,
         });
         return { isIncomplete: false, items };
       }

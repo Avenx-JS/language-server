@@ -12,12 +12,14 @@ import { declaredBlocks } from '../diagnostics/place.js';
 import { TAG_NAMING_CODE } from '../diagnostics/lint.js';
 import { scanIdentifiers } from '../navigation/symbols.js';
 import { pathToUri, uriToPath } from '../project/paths.js';
+import { declaredDefs, defUses, styleBodies } from '../styles/defs.js';
 import { attributeInsertion, declarationSlot, indentOf, lineStartOf, withLine } from './markup.js';
 import { WorkspaceEditBuilder } from './workspaceEdit.js';
 
 /** The codes this module fixes (besides disabling any `AVX_W…`). */
 export const CODES = Object.freeze({
   unknownStyleBlock: 'AVX_W49',
+  unresolvedDef: 'AVX_W58',
   undeclaredReference: 'AVX_W03',
   multipleStateTags: 'AVX_W28',
   imageAlt: 'AVX_W65',
@@ -70,6 +72,10 @@ export async function quickFixes(context, diagnostics) {
  */
 async function fixesFor(context, diagnostic) {
   const isTemplate = context.document.kind === 'component' || context.document.kind === 'page';
+  const isStylesheet = context.document.kind === 'componentCss' || context.document.kind === 'pageCss';
+  if (isStylesheet && diagnostic.code === CODES.unresolvedDef) {
+    return defFixes(context, diagnostic);
+  }
   if (!isTemplate) {
     return [];
   }
@@ -93,6 +99,67 @@ async function fixesFor(context, diagnostic) {
 }
 
 const listOf = (fix) => (fix ? [fix] : []);
+
+// ---- AVX_W58: an @def token no stylesheet declares ----
+
+/**
+ * `Unresolved @def variable "@brnad" in stylesheet "…". Did you mean "@brand"?`: the
+ * suggestion, if any, and a declaration of the token in this stylesheet's `<@global>`.
+ * @param {FixContext} context
+ * @param {import('vscode-languageserver/node').Diagnostic} diagnostic
+ * @returns {Array<{ title: string, edit: object, isPreferred?: boolean }>}
+ */
+function defFixes({ document, map, support }, diagnostic) {
+  const name = /"@([\w-]+)"/.exec(diagnostic.message)?.[1];
+  if (!name) {
+    return [];
+  }
+  const { text } = document;
+  const fixes = [];
+  const suggestion = /Did you mean "@([\w-]+)"\?/.exec(diagnostic.message)?.[1];
+  const uses = defUses(text, styleBodies(map)).filter((use) => use.name === name);
+  // avenx-core may count lines in the substituted CSS: prefer a use on the reported line.
+  const use =
+    uses.find((candidate) => document.positionAt(candidate.at).line === diagnostic.range.start.line) ?? uses[0];
+  if (suggestion && suggestion !== name && use) {
+    const edit = new WorkspaceEditBuilder(support);
+    edit.replace(document, use.start, use.end, suggestion);
+    fixes.push({ title: `Replace @${name} with @${suggestion}`, edit: edit.build(), isPreferred: true });
+  }
+  if (!declaredDefs(text).some((def) => def.name === name)) {
+    fixes.push({ title: `Declare @${name} in <@global>`, edit: declareDef(document, name, support) });
+  }
+  return fixes;
+}
+
+/**
+ * Adds `@def name initial;` to the stylesheet's first `<@global>`, creating
+ * the section at the top when there is none. A value is required (avenx-core
+ * skips `@def name;`); `initial` is valid wherever the token is used.
+ * @param {import('../documents/document.js').AvenxDocument} document
+ * @param {string} name
+ * @param {import('./workspaceEdit.js').EditSupport} support
+ */
+function declareDef(document, name, support) {
+  const { text } = document;
+  const edit = new WorkspaceEditBuilder(support);
+  const line = `@def ${name} initial;`;
+  const section = /<@global>([\s\S]*?)<\/ ?@global>/i.exec(text);
+  if (section) {
+    const close = section.index + section[0].lastIndexOf('<');
+    const defs = declaredDefs(text);
+    const indent = defs.length ? indentOf(text, defs.at(-1).start) : '  ';
+    const at = lineStartOf(text, close);
+    if (text.slice(at, close).trim() === '') {
+      edit.insert(document, at, `${indent}${line}\n`);
+    } else {
+      edit.insert(document, close, `\n${indent}${line}\n`);
+    }
+  } else {
+    edit.insert(document, 0, `<@global>\n  ${line}\n</@global>\n\n`);
+  }
+  return edit.build();
+}
 
 // ---- AVX_W49: a style block the stylesheet lacks ----
 

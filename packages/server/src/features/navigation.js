@@ -37,8 +37,8 @@ export const navigationFeature = {
   }),
 
   register(context) {
-    const { documents, projects, regions, cores, positionEncoding, onRequest } = context;
-    const navigator = new Navigator({ documents, projects, regions, cores });
+    const { documents, projects, regions, cores, styleDefs, positionEncoding, onRequest } = context;
+    const navigator = new Navigator({ documents, projects, regions, cores, styleDefs });
 
     /**
      * TypeScript's answer at the cursor, if it is in JavaScript.

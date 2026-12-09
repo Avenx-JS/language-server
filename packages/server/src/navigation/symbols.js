@@ -3,8 +3,9 @@
  *
  * File-local symbols: state keys, computed values, actions, resources,
  * `data-ax-ref` names and `<@for>` variables. Cross-file ones: a style block
- * (declared in the companion stylesheet, used in the template) and a
- * component (its file, and its tags in every template of the project).
+ * (declared in the companion stylesheet, used in the template), a
+ * component (its file, and its tags in every template of the project) and
+ * an `@def` design token (declared and used in any stylesheet of the project).
  *
  * Names resolve as in hover and completion: bare in expressions (a loop
  * variable shadows the component's names), after `state.` / `this.state.`
@@ -16,9 +17,10 @@ import { isComponentTag } from '../completion/components.js';
 import { collectSymbols, forVariables } from '../completion/symbols.js';
 import { declaredBlocks, styleBlockUses } from '../diagnostics/place.js';
 import { ownerOf, styleBlockAt, wordAt } from '../hover/hover.js';
+import { defAt, defOccurrences } from '../styles/defs.js';
 
 /**
- * @typedef {'state' | 'computed' | 'action' | 'resource' | 'ref' | 'loop' | 'styleBlock' | 'component'} SymbolKind
+ * @typedef {'state' | 'computed' | 'action' | 'resource' | 'ref' | 'loop' | 'styleBlock' | 'component' | 'def'} SymbolKind
  */
 
 /**
@@ -50,7 +52,8 @@ export const LOCAL_KINDS = new Set(['state', 'computed', 'action', 'resource', '
  */
 export function symbolAt(map, kind, offset, lifecycleHooks) {
   if (kind === 'componentCss' || kind === 'pageCss') {
-    return stylesheetSymbolAt(map.text, offset);
+    const def = defAt(map, offset);
+    return def ? { kind: 'def', name: def.name, start: def.start, end: def.end } : stylesheetSymbolAt(map.text, offset);
   }
   if (kind !== 'component' && kind !== 'page') {
     return null;
@@ -214,6 +217,9 @@ function bindingLoop(map, name, offset) {
  */
 export function occurrencesIn(map, kind, symbol, lifecycleHooks) {
   if (kind === 'componentCss' || kind === 'pageCss') {
+    if (symbol.kind === 'def') {
+      return defOccurrences(map, symbol.name);
+    }
     const block = symbol.kind === 'styleBlock' ? declaredBlocks(map.text).get(symbol.name) : undefined;
     return block ? [{ start: block.start, end: block.start + symbol.name.length, declaration: true }] : [];
   }

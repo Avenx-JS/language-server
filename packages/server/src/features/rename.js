@@ -19,8 +19,8 @@ export const renameFeature = {
     workspace: { fileOperations: { willRename: COMPONENT_FILES } },
   }),
 
-  register({ documents, projects, regions, cores, clientCapabilities, onRequest }) {
-    const navigator = new Navigator({ documents, projects, regions, cores });
+  register({ documents, projects, regions, cores, styleDefs, clientCapabilities, onRequest }) {
+    const navigator = new Navigator({ documents, projects, regions, cores, styleDefs });
     const renamer = new Renamer({ navigator, regions, projects, clientCapabilities });
     onRequest(PrepareRenameRequest.type, ({ textDocument, position }) => renamer.prepare(textDocument.uri, position));
     onRequest(RenameRequest.type, ({ textDocument, position, newName }) =>

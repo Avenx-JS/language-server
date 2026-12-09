@@ -7,8 +7,12 @@
  * - AVX_W49 (block used, not declared): each `@css name` / `<@css name />` in the template;
  * - AVX_W46 (component tag that resolves to nothing): each such tag;
  * - AVX_W55 (blocks declared, never used): one hint per block in the
- *   stylesheet, covering the whole block and tagged unnecessary.
+ *   stylesheet, covering the whole block and tagged unnecessary;
+ * - AVX_W58 (unresolved `@def` token): each `@name` in the stylesheet. Upstream
+ *   names the stylesheet relative to its working directory and counts lines
+ *   in the CSS after substitution.
  */
+import { defUses } from '../styles/defs.js';
 
 /**
  * @typedef {import('../avenx/check.js').CheckRecord & {
@@ -32,6 +36,7 @@ export function placeUnitRecords(records, { codes, builtins = new Set(), jsPath,
   const unknownBlock = codes.COMPILER_UNKNOWN_STYLE_BLOCK;
   const unusedBlock = codes.COMPILER_UNUSED_STYLE_BLOCK;
   const unresolved = codes.COMPILER_UNRESOLVED_COMPONENT_REFERENCE;
+  const unresolvedDef = codes.COMPILER_UNRESOLVED_DEF_REFERENCE;
   const seen = new Map();
   // The n-th report about a name is about its n-th use.
   const nth = (key) => {
@@ -53,6 +58,12 @@ export function placeUnitRecords(records, { codes, builtins = new Set(), jsPath,
       }
       const uses = name && jsText !== null ? tagUses(jsText, name) : [];
       return [atUse(record, jsPath, jsText, uses[nth(`tag:${name}`)], name?.length)];
+    }
+    if (unresolvedDef && record.code === unresolvedDef && cssText !== null) {
+      const name = /"@([\w-]+)"/.exec(record.message)?.[1];
+      const uses = name ? defUses(cssText, [{ start: 0, end: cssText.length }]).filter((use) => use.name === name) : [];
+      const use = uses[nth(`def:${name}`)];
+      return [atUse(record, cssPath, cssText, use?.at, use ? name.length + 1 : undefined)];
     }
     if (unusedBlock && record.code === unusedBlock && cssText !== null) {
       return unusedBlocks(record, cssPath, cssText);

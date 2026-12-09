@@ -10,8 +10,8 @@ const TOKENIZED_KINDS = new Set(['component', 'page', 'componentCss', 'pageCss']
 
 /**
  * Semantic tokens: state keys, computed values, actions, resources, loop
- * variables, component tags, control-flow blocks, style blocks and
- * directives, on top of the TextMate grammar. Full, delta and range requests.
+ * variables, component tags, control-flow blocks, style blocks, directives
+ * and the `@def` tokens of stylesheets, on top of the TextMate grammar. Full, delta and range requests.
  * @type {import('./index.js').Feature}
  */
 export const semanticTokensFeature = {
@@ -21,7 +21,7 @@ export const semanticTokensFeature = {
     semanticTokensProvider: { legend: LEGEND, full: { delta: true }, range: true },
   }),
 
-  register({ documents, projects, regions, cores, onRequest }) {
+  register({ documents, projects, regions, cores, styleDefs, onRequest }) {
     /** @type {Map<string, SemanticTokensBuilder>} The last full result per document, for deltas. */
     const builders = new Map();
     documents.onDidClose((document) => builders.delete(document.uri));
@@ -35,15 +35,19 @@ export const semanticTokensFeature = {
       if (!document || !TOKENIZED_KINDS.has(document.kind)) {
         return null;
       }
-      const core = projects.projectFor(uri)?.core ?? (await cores.bundled());
-      const [map, metadata, builtins] = await Promise.all([
+      const project = projects.projectFor(uri);
+      const core = project?.core ?? (await cores.bundled());
+      const stylesheet = document.kind === 'componentCss' || document.kind === 'pageCss';
+      const [map, metadata, builtins, table] = await Promise.all([
         regions.regionsOf(document),
         core.languageMetadata(),
         core.builtinComponents(),
+        stylesheet ? styleDefs.tableFor(project, document) : null,
       ]);
       const tokens = computeTokens(map, document.kind, {
         lifecycleHooks: metadata.lifecycleHooks,
         builtins: new Set(builtins),
+        ...(table ? { defNames: new Set(table.defs.keys()) } : {}),
       });
       return { document, tokens };
     };

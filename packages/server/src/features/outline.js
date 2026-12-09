@@ -7,6 +7,7 @@ import {
 } from 'vscode-languageserver/node';
 import { Navigator } from '../navigation/navigator.js';
 import { documentSymbols, flattenSymbols, foldingRanges, selectionRange } from '../outline/outline.js';
+import { displayFile } from '../styles/defs.js';
 
 /** Most workspace symbols returned for one query. */
 const WORKSPACE_SYMBOL_LIMIT = 500;
@@ -34,7 +35,7 @@ export function matchesQuery(name, query) {
 
 /**
  * The outline of components, pages and stylesheets, workspace symbols
- * (components, pages, actions), folding ranges and expand-selection.
+ * (components, pages, actions, `@def` tokens), folding ranges and expand-selection.
  * @type {import('./index.js').Feature}
  */
 export const outlineFeature = {
@@ -47,10 +48,10 @@ export const outlineFeature = {
     selectionRangeProvider: true,
   }),
 
-  register({ documents, projects, regions, cores, clientCapabilities, onRequest }) {
+  register({ documents, projects, regions, cores, styleDefs, clientCapabilities, onRequest }) {
     const hierarchical = Boolean(clientCapabilities.textDocument?.documentSymbol?.hierarchicalDocumentSymbolSupport);
     const foldingLimit = clientCapabilities.textDocument?.foldingRange?.rangeLimit;
-    const navigator = new Navigator({ documents, projects, regions, cores });
+    const navigator = new Navigator({ documents, projects, regions, cores, styleDefs });
 
     /** @param {string} uri */
     const outlined = (uri) => {
@@ -121,6 +122,19 @@ export const outlineFeature = {
                 location: { uri, range: symbol.selectionRange },
               });
             }
+          }
+        }
+        for (const [name, declarations] of (await styleDefs.table(project)).defs) {
+          if (!matchesQuery(`@${name}`, query)) {
+            continue;
+          }
+          for (const def of declarations) {
+            symbols.push({
+              name: `@${name}`,
+              kind: SymbolKind.Constant,
+              containerName: displayFile(def.document, project.root),
+              location: { uri: def.document.uri, range: def.document.rangeAt(def.start, def.end) },
+            });
           }
         }
       }

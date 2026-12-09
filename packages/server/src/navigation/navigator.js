@@ -36,8 +36,10 @@ export class Navigator {
    * @param {import('../project/model.js').ProjectModel} options.projects
    * @param {import('../regions/index.js').RegionIndex} options.regions
    * @param {import('../avenx/adapter.js').AvenxCoreResolver} options.cores
+   * @param {import('../styles/defs.js').StyleDefIndex} [options.styleDefs] Without it, a token is only found in its own file.
    */
-  constructor({ documents, projects, regions, cores }) {
+  constructor({ documents, projects, regions, cores, styleDefs }) {
+    this._styleDefs = styleDefs;
     this._documents = documents;
     this._projects = projects;
     this._regions = regions;
@@ -172,6 +174,15 @@ export class Navigator {
   // ---- shared with rename ----
 
   /**
+   * The `@def` tokens visible in the context's stylesheet.
+   * @param {Pick<SymbolContext, 'project' | 'document'>} context
+   * @returns {Promise<import('../styles/defs.js').DefTable | null>} Null without the index.
+   */
+  async defTable({ project, document }) {
+    return this._styleDefs ? this._styleDefs.tableFor(project, document) : null;
+  }
+
+  /**
    * @param {string} uri
    * @param {import('vscode-languageserver/node').Position} position
    * @returns {Promise<SymbolContext | null>}
@@ -191,8 +202,8 @@ export class Navigator {
 
   /**
    * Every occurrence of the symbol: in this file for file-local ones, in the
-   * component and its stylesheet for a style block, in every template of the
-   * project for a component.
+   * component and its stylesheet for a style block, in every stylesheet of the
+   * project for an `@def` token, in every template of the project for a component.
    * @param {SymbolContext} context
    * @returns {Promise<Array<{ document: import('../documents/document.js').AvenxDocument, occurrence: import('./symbols.js').Occurrence }>>}
    */
@@ -201,6 +212,10 @@ export class Navigator {
     let documents;
     if (LOCAL_KINDS.has(symbol.kind)) {
       documents = [document];
+    } else if (symbol.kind === 'def') {
+      documents = this._styleDefs
+        ? (await this._styleDefs.tableFor(context.project, document)).stylesheets
+        : [document];
     } else if (symbol.kind === 'styleBlock') {
       const path = uriToPath(document.uri);
       const jsPath = path === null ? null : STYLESHEET_KINDS.has(document.kind) ? Project.jsPathForCss(path) : path;

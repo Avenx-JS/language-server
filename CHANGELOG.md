@@ -68,6 +68,12 @@ it has one, else the one bundled with the server.
   `*.app.js`, bridges and guards. In action bodies and expressions, go to definition and the new go to type
   definition also reach plain JavaScript modules and packages through TypeScript (`utils.formatDate`, a package's
   `.d.ts`), never a TypeScript library file.
+- **Design tokens (`@def`)** of stylesheets, project-wide as avenx-core reads them: completion of `@name` in any
+  `<@css>` / `<@global>` section (colors with their swatch), hover with the value and the declaring stylesheets,
+  definition, references, highlights and rename across every stylesheet of the project, semantic tokens (the
+  standard type `variable` with `readonly`, appended to the legend), workspace symbols, and quick fixes for `AVX_W58`
+  (take the suggested token, or declare it in `<@global>`), which is placed on the token in the stylesheet. Standard
+  at-rules (`@media`, `@keyframes`, …) are never tokens.
 - **Document links**: relative imports, asset URLs in templates and stylesheets (`src`, `href`, `srcset`, `url(…)`)
   and the path settings of `avenx.config.json` are clickable when their target exists.
 - **Rename** of state keys, actions, style blocks and components, including the component's files.

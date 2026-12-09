@@ -271,7 +271,10 @@ In `.component.js` and `.page.js` files:
   pass yet. Avenx has no prop declarations, so what a child reads is what it takes.
 - After `@css ` (`<p @css |>`) and `<@css |`: the block names of the companion `.component.css` / `.page.css`.
 
-In `.component.css` and `.page.css` files, between sections: `<@css>` and `<@global>` as snippets.
+In `.component.css` and `.page.css` files, between sections: `<@css>` and `<@global>` as snippets. Inside a section,
+after `@`: the [design tokens](#design-tokens-def) of the whole project (`@primary`), with their value and the
+stylesheet that declares them; a color value comes as a color item, so VS Code shows its swatch. Not right after
+`@def`, where a new name is declared.
 
 Components, props and blocks are read on every request: from the component registry, the open documents and the
 files on disk. A new component file is offered once the file watcher reports it (or as soon as it is open), and a
@@ -336,6 +339,9 @@ for every other name, in a `js` code block: `items.length` → `(property) Array
 its signature, a bridge function → its JSDoc. For a computed value or an action the Avenx hover above gets the
 inferred type appended (`total: number`, `load(event: any): Promise<void>`) unless it shows that already.
 
+In `.component.css` and `.page.css` files, a [design token](#design-tokens-def) (`@primary`, or its name after
+`@def`): its value, a swatch when it is a color, and the stylesheets that declare it.
+
 Hovers are Markdown, or plain text when the client's `hover.contentFormat` prefers it.
 
 The documentation pages come from the html-data `references` where an avenx-core ships them, else from the `docs`
@@ -360,6 +366,7 @@ Go to definition, find references and document highlights work on:
 | `<@for>` variable | its name in the `<@for>` header (`index`: the tag)       | expressions inside that `<@for>`                        |
 | Style block       | `name {` in the companion `.component.css` / `.page.css` | `@css name` and `<@css name />` in the template         |
 | Component         | its `.component.js` file                                 | `<Name …>` / `</Name>` in every template of the project |
+| `@def` token      | `@def name …;` in the `<@global>` of every stylesheet    | `@name` in the sections of every stylesheet             |
 
 Names resolve like completion and hover: a `<@for>` variable shadows the component's names, and bare names in action
 bodies are JavaScript's. Strings and comments are skipped. Highlights mark declarations as writes. Go to
@@ -400,6 +407,8 @@ The new name is checked first:
   reserved word or a name Avenx puts in scope (`state`, `props`, `event`, `args`, …), and not taken by another
   declaration of the component. An action cannot become a lifecycle action.
 - Style blocks: letters, digits, `-` and `_`, starting with a letter or `_`, and not declared yet.
+- `@def` tokens: letters, digits, `-` and `_` (a leading `@` is dropped), not a standard at-rule (`media`,
+  `keyframes`, …) and not declared by any stylesheet of the project yet.
 - Components: PascalCase with one capital per word (`ProfileCard`), whose file name (`profile-card.component.js`)
   registers that name; not a built-in, `Component` or an existing component or page.
 
@@ -446,6 +455,34 @@ Links are cached per document version until a file or folder is created or delet
 is opened or closed, or a project changes. LSP has no refresh request for document links, so an editor shows the new
 links the next time it asks: after an edit, or when the file is shown again.
 
+### Design tokens (`@def`)
+
+Stylesheets declare design tokens in their `<@global>` section and use them in any rule:
+
+```css
+<@global>
+  @def primary #6366f1;
+</@global>
+
+<@css>
+  button {
+    background: @primary;
+  }
+</@css>
+```
+
+The server reads them as avenx-core does: a declaration is `@def name value;` inside the first `<@global>` of a
+stylesheet, a use is `@name` not followed by a letter, digit, `-` or `_`, and the standard at-rules (`@media`,
+`@keyframes`, `@font-face`, …) are never tokens. Tokens are project-wide: every stylesheet of a component or page
+can use what any other declares. When several stylesheets declare a name, the build keeps the value processed last;
+the server takes the last in path order (components before pages), which is the compiler's order where directories
+list sorted. Definition lists every declaration, and the hover names every declaring stylesheet.
+
+The tokens are indexed per project from the open stylesheets and the files on disk, and the index follows edits,
+file watcher events and registry changes. Completion, hover, navigation, rename, semantic tokens, the `AVX_W58` quick
+fixes and workspace symbols use it. `AVX_W58` (unresolved token, reported by avenx-core versions that have it) is
+placed on the token in the stylesheet, since avenx-core counts lines in the CSS after substitution.
+
 ### Outline, folding and selection
 
 The outline (`textDocument/documentSymbol`, hierarchical when the client supports it) of a component or page lists
@@ -454,8 +491,8 @@ The outline (`textDocument/documentSymbol`, hierarchical when the client support
 `<@else>` / `<@elseif>` and `<@empty>` are siblings of their `<@if>` / `<@for>`. A stylesheet has one symbol per
 `<@css>` section, with its blocks inside, and one per `<@global>` section.
 
-`workspace/symbol` finds the components, pages and actions of every project (matched as a case-insensitive
-subsequence: `uc` finds `UserCard`).
+`workspace/symbol` finds the components, pages, actions and [design tokens](#design-tokens-def) (`@primary`, as
+constants, one per declaration) of every project (matched as a case-insensitive subsequence: `uc` finds `UserCard`).
 
 Folding ranges cover declarations over several lines (action and resource bodies, a multi-line `<state>`), template
 elements and blocks (each `<@if>` arm on its own), long self-closing tags, comments, and the sections and blocks of a
@@ -468,22 +505,23 @@ open tag, each enclosing element, the region and the document.
 cannot know: which name is a state key, which an action. Names resolve as for completion and navigation; an unknown
 name, a `$refs` entry or JavaScript's own names get no token. Legend:
 
-| Token type     | Marks                                                    | Super type  | TextMate scope (extension)                        |
-| -------------- | -------------------------------------------------------- | ----------- | ------------------------------------------------- |
-| `stateKey`     | a key of `<state>` and its uses (`count`, `state.count`) | `property`  | `variable.other.property.state.avenx`             |
-| `computed`     | a computed value                                         | `property`  | `variable.other.constant.property.computed.avenx` |
-| `action`       | an action (`reset`, `this.reset`)                        | `method`    | `entity.name.function.action.avenx`               |
-| `resource`     | a resource                                               | `property`  | `variable.other.property.resource.avenx`          |
-| `loopVariable` | the variable of a `<@for>`                               | `parameter` | `variable.parameter.loop.avenx`                   |
-| `component`    | a component tag (`<UserCard>`)                           | `class`     | `support.class.component.avenx`                   |
-| `controlFlow`  | `@if`, `@for`, `@else`, … and `in` / `of` in a loop      | `keyword`   | `keyword.control.compiler.avenx`                  |
-| `styleBlock`   | a block of the stylesheet (`@css title`, `title { … }`)  | `class`     | `entity.other.attribute-name.class.css.avenx`     |
-| `directive`    | the `@css` attribute and element, `data-ax-*` attributes | `decorator` | `entity.other.attribute-name.data.avenx`          |
+| Token type     | Marks                                                       | Super type  | TextMate scope (extension)                        |
+| -------------- | ----------------------------------------------------------- | ----------- | ------------------------------------------------- |
+| `stateKey`     | a key of `<state>` and its uses (`count`, `state.count`)    | `property`  | `variable.other.property.state.avenx`             |
+| `computed`     | a computed value                                            | `property`  | `variable.other.constant.property.computed.avenx` |
+| `action`       | an action (`reset`, `this.reset`)                           | `method`    | `entity.name.function.action.avenx`               |
+| `resource`     | a resource                                                  | `property`  | `variable.other.property.resource.avenx`          |
+| `loopVariable` | the variable of a `<@for>`                                  | `parameter` | `variable.parameter.loop.avenx`                   |
+| `component`    | a component tag (`<UserCard>`)                              | `class`     | `support.class.component.avenx`                   |
+| `controlFlow`  | `@if`, `@for`, `@else`, … and `in` / `of` in a loop         | `keyword`   | `keyword.control.compiler.avenx`                  |
+| `styleBlock`   | a block of the stylesheet (`@css title`, `title { … }`)     | `class`     | `entity.other.attribute-name.class.css.avenx`     |
+| `directive`    | the `@css` attribute and element, `data-ax-*` attributes    | `decorator` | `entity.other.attribute-name.data.avenx`          |
+| `variable`     | a design token in a stylesheet (`@def primary`, `@primary`) | (standard)  | the theme's own                                   |
 
 | Modifier         | Marks                                                                    |
 | ---------------- | ------------------------------------------------------------------------ |
 | `declaration`    | where the name is declared (`<state>` key, `name="…"`, the loop binding) |
-| `readonly`       | every computed value                                                     |
+| `readonly`       | every computed value and design token                                    |
 | `defaultLibrary` | a built-in component (`<VirtualList>`)                                   |
 
 Event attributes (`@click`) stay with the grammar. The VS Code extension maps the types to the scopes above through
@@ -529,6 +567,7 @@ Quick fixes (`quickfix`) for the diagnostics of a component or page:
 | `AVX_W65` `<img>` without `alt`                 | Add `alt=""` (decorative image)                                                       |
 | `AVX_W70` positive `tabindex`                   | Set `tabindex="0"`                                                                    |
 | `AVX_W72` / `AVX_W73` unknown role / attribute  | Take the role or attribute the message suggests ("Did you mean …"), when it names one |
+| `AVX_W58` unresolved `@def` token               | Replace it with the token the message suggests; Declare `@name` in `<@global>`        |
 | any `AVX_W…`                                    | Disable `AVX_W…` in `avenx.config.json` (`"warnings": { "AVX_W…": "off" }`)           |
 
 The other accessibility findings need a decision (a label text, a role and a keyboard handler) and get no fix. A new

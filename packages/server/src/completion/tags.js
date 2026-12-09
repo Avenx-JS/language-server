@@ -1,6 +1,7 @@
 import { CompletionItemKind, InsertTextFormat, MarkupKind } from 'vscode-languageserver/node';
 import { componentTagItems, isComponentTag, propItems, styleBlockItems, styleBlockNameStart } from './components.js';
 import { attributeNamePlace, completeActionBody, completeExpression, completeHtmlAttributes } from './expressions.js';
+import { defCompletionItems } from '../styles/defs.js';
 
 /** The declaration tags, in the order they are offered. */
 export const DECLARATION_TAGS = ['state', 'computed', 'action', 'resource', 'contract'];
@@ -177,13 +178,20 @@ function completeTags(context) {
 
 /**
  * `<@css>` / `<@global>` sections in a `.component.css` / `.page.css`,
- * between sections only.
- * @param {Pick<CompletionContext, 'document' | 'offset' | 'regionAt' | 'snippets'>} context
+ * between sections; inside a section, the project's `@def` tokens after `@`.
+ * @param {Pick<CompletionContext, 'document' | 'offset' | 'regionAt' | 'snippets'> & {
+ *   defs?: Map<string, import('../styles/defs.js').LocatedDef[]>,
+ *   root?: string | null,
+ * }} context
  * @returns {import('vscode-languageserver/node').CompletionItem[]}
  */
-export function completeStylesheet({ document, offset, regionAt, snippets }) {
+export function completeStylesheet({ document, offset, regionAt, snippets, defs, root }) {
   const lineStart = document.offsetAt({ line: document.positionAt(offset).line, character: 0 });
   const before = document.text.slice(lineStart, offset);
+  const hit = regionAt(offset);
+  if (hit?.type === 'cssBlock' || hit?.type === 'globalBlock') {
+    return defs ? completeDefs(document, offset, before, hit, defs, root) : [];
+  }
   const typed = /<(@?[\w-]*)$/.exec(before) ?? /^\s*(@?[\w-]*)$/.exec(before);
   if (!typed) {
     return [];
@@ -204,6 +212,29 @@ export function completeStylesheet({ document, offset, regionAt, snippets }) {
     textEdit: { range, newText: snippets ? snippet : plain(snippet) },
     insertTextFormat: snippets ? InsertTextFormat.Snippet : InsertTextFormat.PlainText,
   }));
+}
+
+/**
+ * The tokens of the project, where `@name` is being typed in a section: not
+ * right after `@def` (a new name is declared there), not inside a longer word.
+ * @param {import('../documents/document.js').AvenxDocument} document
+ * @param {number} offset
+ * @param {string} before The line up to the cursor.
+ * @param {import('../regions/model.js').RegionHit} hit
+ * @param {Map<string, import('../styles/defs.js').LocatedDef[]>} defs
+ * @param {string | null | undefined} root
+ * @returns {import('vscode-languageserver/node').CompletionItem[]}
+ */
+function completeDefs(document, offset, before, hit, defs, root) {
+  const typed = /(^|[^\w@-])@([\w-]*)$/.exec(before);
+  const body = hit.region.body;
+  const at = typed ? offset - typed[2].length - 1 : -1;
+  if (!typed || !body || at < body.start || offset > body.end || /@def\s+[\w-]*$/.test(before)) {
+    return [];
+  }
+  let end = offset;
+  while (end < document.text.length && /[\w-]/.test(document.text[end])) end++;
+  return defCompletionItems(defs, document.rangeAt(at, end), root, CompletionItemKind);
 }
 
 /**
