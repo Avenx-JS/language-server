@@ -34,7 +34,7 @@ Guides for Neovim, Zed, Helix, Sublime Text and JetBrains IDEs (LSP4IJ), with th
 
 ### Status for clients
 
-Two custom messages let a client show the server state without parsing log lines:
+Custom messages let a client show the server state without parsing log lines:
 
 - `avenx/status` (request, params `{ uri?: string }`) answers
   `{ server: { name, version }, projects: [{ rootUri, avenxCore: { version, source, supported, uri }, typescript }], project? }`.
@@ -43,6 +43,8 @@ Two custom messages let a client show the server state without parsing log lines
   [JavaScript service](#javascript-service)); `loaded` stays `false` until the first JavaScript request.
 - `avenx/statusChanged` (notification, no params) is sent when projects appear, disappear or change their
   configuration; ask `avenx/status` again.
+- `avenx/showOutput` (notification, no params) is sent when the user chooses _Show Output_ on an error message of the
+  server (see [Formatting](#formatting)); reveal the server's log.
 
 ### avenx-core
 
@@ -499,8 +501,15 @@ avenx-core's plugin (`avenx-core/tooling/prettierPlugin`), so the result is the 
 - Files matched by the project's `.prettierignore` or `.gitignore` are left alone.
 - With `useWorkspaceAvenxCore: false` (untrusted workspace) neither the project's Prettier nor a config file that is
   code (`.prettierrc.js`, `prettier.config.mjs`, …) is loaded.
-- A file Prettier cannot format (a syntax error, a plugin error) gets an error message (`window/showMessage`) and no
-  edit. An edit is never sent for a document that changed while it was formatted.
+- A file Prettier cannot format gets no edit. When the reason is a syntax error in the file (an unclosed tag, a
+  half-typed expression), nothing else happens: the diagnostics already show it, and format on save stays quiet while
+  you type. The failure is logged at level `debug`.
+- Any other failure (avenx-core's plugin cannot be loaded or fails, the `.prettierrc` is invalid, a Prettier plugin it
+  lists is missing) is logged as a warning with its stack and shown as an error message, once per project and reason:
+  further requests that fail the same way show nothing, until a file of the project is formatted successfully. Clients
+  that support `window/showMessageRequest` get the message with a _Show Output_ action; choosing it sends
+  `avenx/showOutput` (see [Status for clients](#status-for-clients)). Other clients get `window/showMessage`.
+- An edit is never sent for a document that changed while it was formatted.
 
 `textDocument/rangeFormatting` is not advertised: the plugin's parsers do not support ranges.
 

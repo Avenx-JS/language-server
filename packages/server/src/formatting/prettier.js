@@ -75,6 +75,9 @@ function resolveWorkspacePrettier(root) {
  */
 export async function formatText(text, { filePath, root, prettier, plugin, trusted = true }) {
   const plugins = [plugin];
+  // Pick up edits to .prettierrc. First: getFileInfo reads the config too, and
+  // would rethrow a cached failure to load it after the file was fixed.
+  prettier.clearConfigCache();
   const info = await prettier.getFileInfo(filePath, {
     ignorePath: [join(root, '.gitignore'), join(root, '.prettierignore')],
     plugins,
@@ -82,13 +85,36 @@ export async function formatText(text, { filePath, root, prettier, plugin, trust
   if (info.ignored) {
     return null;
   }
-  prettier.clearConfigCache(); // pick up edits to .prettierrc
   const configFile = await prettier.resolveConfigFile(filePath);
   const config =
     !trusted && configFile && CODE_CONFIG.test(configFile)
       ? {}
       : ((await prettier.resolveConfig(filePath, { editorconfig: true })) ?? {});
   return prettier.format(text, { ...config, filepath: filePath, plugins });
+}
+
+/**
+ * Whether Prettier failed because the text does not parse: a syntax error in
+ * the file, which diagnostics already report at its position. Prettier throws
+ * a `SyntaxError` with a `loc` (`{ start: { line, column } }`, or Babel's
+ * `{ line, column }`); PostCSS a `CssSyntaxError` with `line`/`column`.
+ * avenx-core's plugin has no error type of its own: its parsers are
+ * Prettier's. Errors of the configuration (`YAMLParseError`, `JSONError`, a
+ * missing plugin, a config file that is broken code) carry no position and
+ * are not syntax errors here.
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+export function isSyntaxError(error) {
+  if (!error || typeof error !== 'object' || !/^(?:Css)?SyntaxError$/.test(String(error.name))) {
+    return false;
+  }
+  const { loc } = /** @type {any} */ (error);
+  return (
+    typeof loc?.start?.line === 'number' ||
+    typeof loc?.line === 'number' ||
+    typeof (/** @type {any} */ (error).line) === 'number'
+  );
 }
 
 /**

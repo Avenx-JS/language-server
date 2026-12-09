@@ -74,7 +74,11 @@ it has one, else the one bundled with the server.
 - **Outline**: document and workspace symbols, folding ranges and selection ranges.
 - **Semantic tokens** for state keys, computed values, actions, resources, loop variables, components, control-flow
   blocks, style blocks and directives.
-- **Formatting** with Prettier and the `avenx-core` plugin, honouring the project's Prettier configuration.
+- **Formatting** with Prettier and the `avenx-core` plugin, honouring the project's Prettier configuration. A file
+  with a syntax error is left alone without a message (its diagnostics show the error), so format on save stays quiet
+  while typing. Other failures (plugin, invalid `.prettierrc`, missing Prettier plugin) are shown once per project and
+  reason until a format succeeds, with a _Show Output_ action that sends the new `avenx/showOutput` notification. A
+  `.prettierrc` that failed to load is read again once it is fixed, without restarting the server.
 - **Code actions**: quick fixes for diagnostics (declare a missing state key or action, create a missing style block,
   fix a component tag's casing, turn a warning off in `avenx.config.json`, …) and the refactorings "Extract into
   `<computed>`" and "Extract into component".

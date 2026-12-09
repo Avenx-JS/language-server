@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { formatText, loadPrettier, minimalEdit } from '../../src/formatting/prettier.js';
+import { formatText, isSyntaxError, loadPrettier, minimalEdit } from '../../src/formatting/prettier.js';
 import { createFixture } from '../helpers/fixture.js';
 
 const require = createRequire(import.meta.url);
@@ -123,6 +123,13 @@ describe('formatText', () => {
     expect(await format('src/components/card.component.css')).toContain('\ttitle {\n\t\tcolor: red;\n\t}');
   });
 
+  it('reads .prettierrc again after it failed to load and was fixed', async () => {
+    fixture = createFixture({ 'src/components/card.component.css': CSS, '.prettierrc': '{ "semi": ' });
+    await expect(format('src/components/card.component.css')).rejects.toThrow(/\.prettierrc/);
+    fixture.write('.prettierrc', { tabWidth: 4 });
+    expect(await format('src/components/card.component.css')).toContain('    title {\n        color: red;\n    }');
+  });
+
   it('skips files in .prettierignore', async () => {
     fixture = createFixture({ 'src/components/card.component.css': CSS, '.prettierignore': 'src/components/\n' });
     expect(await format('src/components/card.component.css')).toBeNull();
@@ -135,6 +142,32 @@ describe('formatText', () => {
     });
     expect(await format('src/components/card.component.css', { trusted: false })).toContain('  title {\n    color');
     expect(await format('src/components/card.component.css')).toContain('    title {\n        color');
+  });
+});
+
+describe('isSyntaxError', () => {
+  it('is true for what Prettier throws on text that does not parse', async () => {
+    fixture = createFixture({ 'src/components/card.component.js': '<div\n<p>hi</p></div>\n' });
+    const error = await format('src/components/card.component.js').catch((caught) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect(isSyntaxError(error)).toBe(true);
+    // PostCSS's own error, and Babel's flat loc.
+    expect(
+      isSyntaxError(Object.assign(new Error('Unknown word'), { name: 'CssSyntaxError', line: 2, column: 3 })),
+    ).toBe(true);
+    expect(isSyntaxError(Object.assign(new SyntaxError('x'), { loc: { line: 1, column: 2 } }))).toBe(true);
+  });
+
+  it('is false for failures of the plugin or the configuration', async () => {
+    fixture = createFixture({ 'src/components/card.component.css': CSS, '.prettierrc': '{ "semi": ' });
+    expect(isSyntaxError(await format('src/components/card.component.css').catch((caught) => caught))).toBe(false);
+    fixture.dispose();
+    fixture = createFixture({ 'src/components/card.component.js': TEMPLATE });
+    expect(isSyntaxError(await format('src/components/card.component.js').catch((caught) => caught))).toBe(false);
+    // A config file that is broken code: a SyntaxError, but without a position.
+    expect(isSyntaxError(new SyntaxError('Unexpected token'))).toBe(false);
+    expect(isSyntaxError(null)).toBe(false);
+    expect(isSyntaxError('SyntaxError')).toBe(false);
   });
 });
 
