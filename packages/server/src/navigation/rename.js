@@ -1,7 +1,8 @@
 /**
  * Renaming, built on the references of the navigator: a name and every use
  * of it, a style block in the stylesheet and the template, a component's
- * files and every tag of it in the project.
+ * files and every tag of it in the project; and, for files and folders
+ * renamed in the explorer, the imports that point into and out of them.
  */
 import { existsSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -9,7 +10,9 @@ import { LSPErrorCodes, ResponseError } from 'vscode-languageserver/node';
 import { companionCssPath } from '../completion/components.js';
 import { collectSymbols } from '../completion/symbols.js';
 import { declaredBlocks } from '../diagnostics/place.js';
-import { pathToUri, uriToPath } from '../project/paths.js';
+import { isInside, pathKey, pathToUri, uriToPath } from '../project/paths.js';
+import { walk } from '../project/project.js';
+import { expandMoves, importEdits, importsModules } from './moves.js';
 import { DEF_NAME, declaredDefs, isStandardAtRule } from '../styles/defs.js';
 
 /** Words a JavaScript name cannot be, plus what Avenx puts in scope. */
@@ -42,10 +45,12 @@ export class Renamer {
    * @param {import('./navigator.js').Navigator} options.navigator
    * @param {import('../regions/index.js').RegionIndex} options.regions
    * @param {import('../project/model.js').ProjectModel} options.projects
+   * @param {import('../documents/store.js').DocumentStore} options.documents
    * @param {import('vscode-languageserver/node').ClientCapabilities} options.clientCapabilities
    */
-  constructor({ navigator, regions, projects, clientCapabilities }) {
+  constructor({ navigator, regions, projects, documents, clientCapabilities }) {
     this._navigator = navigator;
+    this._documents = documents;
     this._regions = regions;
     this._projects = projects;
     const workspaceEdit = clientCapabilities.workspace?.workspaceEdit;
@@ -97,13 +102,35 @@ export class Renamer {
   }
 
   /**
-   * `workspace/willRenameFiles`: a `.component.js` renamed in the explorer
-   * registers another name, so its tags (and its colocated test) follow.
+   * `workspace/willRenameFiles`, for Avenx files and folders moved or renamed
+   * in the explorer:
+   * - the relative imports of the project's Avenx modules follow (see `moves.js`);
+   * - a `.component.js` that registers another name gets its tags (and its
+   *   colocated test) updated;
+   * - a component or page renamed alone takes its stylesheet along, when the
+   *   client can rename files: the compiler pairs them by name.
    * @param {ReadonlyArray<{ oldUri: string, newUri: string }>} files
    * @returns {Promise<import('vscode-languageserver/node').WorkspaceEdit | null>}
    */
   async willRenameFiles(files) {
     const edits = new Map();
+    const operations = [];
+    await this._componentNames(files, edits);
+    await this._followImports(files, edits);
+    if (this._renamesFiles) {
+      operations.push(...(await this._companionStylesheets(files)));
+    }
+    return edits.size || operations.length ? this._edit(edits, operations) : null;
+  }
+
+  // ---- internals ----
+
+  /**
+   * Tags and colocated tests of components whose file name now registers another name.
+   * @param {ReadonlyArray<{ oldUri: string, newUri: string }>} files
+   * @param {Map<string, { document: object, edits: object[] }>} edits
+   */
+  async _componentNames(files, edits) {
     for (const { oldUri, newUri } of files) {
       const oldPath = uriToPath(oldUri);
       const newPath = uriToPath(newUri);
@@ -129,10 +156,101 @@ export class Renamer {
       }
       await this._editTest(edits, oldPath, entry.name, newName, basename(newPath).slice(0, -COMPONENT_SUFFIX.length));
     }
-    return edits.size ? this._edit(edits) : null;
   }
 
-  // ---- internals ----
+  /**
+   * The relative imports into and out of the moved files, in every Avenx
+   * module of their projects.
+   * @param {ReadonlyArray<{ oldUri: string, newUri: string }>} files
+   * @param {Map<string, { document: object, edits: object[] }>} edits
+   */
+  async _followImports(files, edits) {
+    const renames = [];
+    const projects = new Set();
+    for (const { oldUri, newUri } of files) {
+      const from = uriToPath(oldUri);
+      const to = uriToPath(newUri);
+      const project = this._projects.projectFor(oldUri);
+      if (from !== null && to !== null && project && !project.isIgnored(from)) {
+        renames.push({ from, to });
+        projects.add(project);
+      }
+    }
+    if (!renames.length) {
+      return;
+    }
+    const stat = (path) => this._documents.stat(path);
+    const moves = await expandMoves(renames, stat);
+    const importers = [];
+    for (const project of projects) {
+      importers.push(...(await this._modulesOf(project)));
+    }
+    const found = await importEdits({
+      moves,
+      importers,
+      open: (path) => this._navigator.open(path),
+      regionsOf: (document) => this._regions.regionsOf(document),
+      stat,
+    });
+    for (const { document, start, end, newText } of found) {
+      addEdit(edits, document, { range: document.rangeAt(start, end), newText });
+    }
+  }
+
+  /**
+   * The Avenx modules of a project (components, pages, app files, bridges,
+   * guards), outside `node_modules`, its `distDir` and nested projects.
+   * @param {import('../project/project.js').Project} project
+   * @returns {Promise<string[]>}
+   */
+  async _modulesOf(project) {
+    const nested = this._projects
+      .all()
+      .filter((other) => other !== project && isInside(project.root, other.root))
+      .map((other) => other.root);
+    const found = [];
+    await walk(
+      project.root,
+      (dir) => project.isIgnored(dir) || nested.some((root) => isInside(root, dir)),
+      (file) => importsModules(file) && found.push(file),
+    );
+    return found;
+  }
+
+  /**
+   * A `.component.css` / `.page.css` next to a component or page renamed
+   * without it, renamed along.
+   * @param {ReadonlyArray<{ oldUri: string, newUri: string }>} files
+   * @returns {Promise<object[]>} Rename file operations.
+   */
+  async _companionStylesheets(files) {
+    const renamed = new Set(
+      files
+        .map(({ oldUri }) => uriToPath(oldUri))
+        .filter(Boolean)
+        .map(pathKey),
+    );
+    const operations = [];
+    for (const { oldUri, newUri } of files) {
+      const from = uriToPath(oldUri);
+      const to = uriToPath(newUri);
+      const oldCss = from && companionCssPath(from);
+      const newCss = to && companionCssPath(to);
+      if (!oldCss || !newCss || renamed.has(pathKey(oldCss)) || pathKey(oldCss) === pathKey(newCss)) {
+        continue;
+      }
+      if ((await this._documents.stat(oldCss)) !== 'file' || (await this._documents.stat(newCss)) !== null) {
+        continue;
+      }
+      operations.push({
+        kind: 'rename',
+        oldUri: await this._navigator.uriOf(oldCss),
+        newUri: pathToUri(newCss),
+        options: { overwrite: false, ignoreIfExists: false },
+      });
+    }
+    return operations;
+  }
 
   /**
    * The symbol at the cursor, if it can be renamed.

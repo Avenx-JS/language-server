@@ -7,6 +7,7 @@ import {
   ShutdownRequest,
 } from 'vscode-languageserver/node';
 import { features as registeredFeatures } from '../src/features/index.js';
+import { RENAMED_FILES } from '../src/features/rename.js';
 import { LEGEND } from '../src/highlighting/tokens.js';
 import { resolveWorkspaceFolders, SERVER_NAME } from '../src/server.js';
 import { version } from '../src/version.js';
@@ -74,7 +75,7 @@ describe('initialize', () => {
       workspace: {
         workspaceFolders: { supported: true, changeNotifications: true },
         fileOperations: {
-          willRename: { filters: [{ scheme: 'file', pattern: { glob: '**/*.component.js', matches: 'file' } }] },
+          willRename: RENAMED_FILES,
         },
       },
       completionProvider: { triggerCharacters: ['<', '@', ' ', '"', '.', '$'], resolveProvider: true },

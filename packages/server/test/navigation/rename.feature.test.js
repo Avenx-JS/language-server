@@ -117,7 +117,11 @@ describe('rename feature', () => {
   it('advertises rename with prepare and willRenameFiles for component files', async () => {
     const { capabilities } = await start();
     expect(capabilities.renameProvider).toEqual({ prepareProvider: true });
-    expect(capabilities.workspace.fileOperations.willRename.filters[0].pattern.glob).toBe('**/*.component.js');
+    expect(capabilities.workspace.fileOperations.willRename.filters.map((filter) => filter.pattern.glob)).toEqual([
+      '**/*.{component,page,app,bridge,guard}.js',
+      '**/*.{component,page}.css',
+      '**/',
+    ]);
   });
 
   it('renames count in <state>, {{ }}, @click and action bodies, not a local of the same name', async () => {
@@ -213,7 +217,8 @@ describe('rename feature', () => {
       ],
     });
     const { texts, renames } = apply(edit);
-    expect(renames).toEqual([]);
+    // The compiler pairs a component with its stylesheet by name.
+    expect(renames).toEqual([`${USER_CARD_CSS} -> src/components/user-card/member-card.component.css`]);
     expect(texts[HOME]).toContain('<MemberCard name="home"></MemberCard>');
     expect(texts[USER_CARD_TEST]).toContain("import MemberCard from './member-card.component.js';");
     expect(

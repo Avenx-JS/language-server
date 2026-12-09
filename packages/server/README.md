@@ -418,9 +418,36 @@ the test's import and component name. The edit uses `documentChanges`: text edit
 the file operations. Clients that cannot rename files (`workspace.workspaceEdit.resourceOperations`) get an error for
 components; other renames fall back to `changes`.
 
-When a `.component.js` is renamed in the explorer, `workspace/willRenameFiles` updates the tags of the name the new file
-name registers, and the colocated test. Its stylesheet keeps its name: rename it too, or the component loses its
-styles.
+#### Moving and renaming files
+
+The server follows renames and moves in the explorer (`workspace/willRenameFiles`) of Avenx files
+(`*.{component,page,app,bridge,guard}.js`, `*.{component,page}.css`) and of folders. The suffixes come from the file
+kinds the server detects, so the two lists cannot drift. Before the files move, it returns one edit with:
+
+- **Imports into the moved files**: every relative import of the project's components, pages, app files, bridges and
+  guards that resolves to a moved file (a folder: any file below it) gets the new path. This covers what VS Code's
+  own TypeScript does not, since it updates imports only in `javascript` documents.
+- **Imports out of the moved files**: when a module's folder changes, its own relative imports are rewritten so they
+  point to the same files, also to files moved in the same batch.
+- **Tags**: a `.component.js` whose new file name registers another name gets every tag and its colocated test
+  updated, as with rename.
+- **The stylesheet**: a `.component.js` / `.page.js` renamed or moved without its `.component.css` / `.page.css` takes
+  it along (a rename file operation), since the compiler pairs them by name. Only for clients that can rename files
+  (`workspace.workspaceEdit.resourceOperations` with `rename`); others keep the stylesheet where it is.
+
+Specifiers resolve as for go to definition (as written, with `.js`, or a folder's `index.js`) and keep their style:
+with or without `.js`, a folder for its `index.js`, `/` separators, `./` for siblings. Package specifiers
+(`avenx-core/runtime`), imports in comments and broken imports are left alone, as are files outside the project,
+below `node_modules` or in its `distDir`, and in nested projects. Each specifier is edited once.
+
+The stylesheet follows without a setting: avenx-core defines a component as its `.component.js` and `.component.css`
+side by side, and `avenx generate` / `avenx destroy` treat the pair as one unit, so a component renamed without its
+stylesheet is never what the build expects.
+
+In VS Code, TypeScript updates imports on a move too (`javascript.updateImportsOnFileMove.enabled`), in `javascript`
+documents such as `*.app.js`. It asks after the files have moved (`getEditsForFileRename`) and only rewrites imports
+that still point to the old path, so the ones the server updated before the move are not edited twice
+(`test/navigation/moves.typescript.test.js` checks this against the TypeScript the server ships).
 
 ### Linked editing
 

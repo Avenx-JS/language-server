@@ -77,6 +77,11 @@ it has one, else the one bundled with the server.
 - **Document links**: relative imports, asset URLs in templates and stylesheets (`src`, `href`, `srcset`, `url(…)`)
   and the path settings of `avenx.config.json` are clickable when their target exists.
 - **Rename** of state keys, actions, style blocks and components, including the component's files.
+- **Moving and renaming files and folders** in the explorer (`workspace/willRenameFiles`, now registered for every
+  Avenx file kind and for folders): the relative imports of components, pages, app files, bridges and guards follow
+  the moved files, and a moved module's own imports keep their targets, in the importer's style (with or without
+  `.js`, folder imports). A component or page renamed without its stylesheet takes it along when the client can
+  rename files. Package specifiers are never edited.
 - **Outline**: document and workspace symbols, folding ranges and selection ranges.
 - **Semantic tokens** for state keys, computed values, actions, resources, loop variables, components, control-flow
   blocks, style blocks and directives.
