@@ -12,6 +12,7 @@ import {
   importStatements,
   jsDocBefore,
   moduleCandidates,
+  moduleReferenceAt,
 } from '../../src/navigation/modules.js';
 
 const parser = await (await new AvenxCoreResolver().bundled()).bridgeParser();
@@ -274,4 +275,56 @@ it('gives the type of a literal state value', () => {
     null,
     null,
   ]);
+});
+
+describe('uses of an imported name in a module', () => {
+  const HEAD = "import Card from './card.component.js';\n";
+  /**
+   * Whether the name at `at` (`|` the cursor) in `HEAD + body` resolves to the import.
+   * @param {string} body
+   * @param {string} at
+   */
+  const resolves = (body, at) => {
+    const text = HEAD + body;
+    const offset = text.indexOf(at.replace('|', ''), HEAD.length) + at.indexOf('|');
+    return moduleReferenceAt(text, offset, statementsOf(text)) !== null;
+  };
+
+  it.each([
+    ['app.register("Card", Card);', 'Ca|rd)'],
+    ['app.route({ guards: [Card] });', '[Ca|rd]'],
+    ['app.register({ Card });', '{ Ca|rd }'],
+    ['x = cond ? Card : null;', '? Ca|rd :'],
+    ['class X { m() { return Card; } }', 'return Ca|rd'],
+    ['if (Card) { use(Card); }', 'use(Ca|rd)'],
+    ['x = (a, Card);', '(a, Ca|rd)'],
+    ['for (const Card of list) { }\nuse(Card);', 'use(Ca|rd)'],
+    ['if (x) { const Card = 1; }\nuse(Card);', 'use(Ca|rd)'],
+    ['{ const a = 1, Card = 2; }\nuse(Card);', 'use(Ca|rd)'],
+    ['const f = ({ Card }) => Card;\nuse(Card);', 'use(Ca|rd)'],
+    ['const f = Card => Card + 1;\nuse(Card);', 'use(Ca|rd)'],
+  ])('resolves %j at %j', (body, at) => {
+    expect(resolves(body, at)).toBe(true);
+  });
+
+  it.each([
+    ['function f(Card) { return Card; }', 'f(Ca|rd)'],
+    ['function f(Card) { return Card; }', 'return Ca|rd'],
+    ['function f({ Card }) { return Card; }', 'return Ca|rd'],
+    ['function f({ x: Card = 1 }) { return Card; }', 'return Ca|rd'],
+    ['function f(a, Card = 1) { return Card; }', 'return Ca|rd'],
+    ['const f = ({ Card }) => Card;', '=> Ca|rd'],
+    ['const f = (Card) => Card.name;', '=> Ca|rd'],
+    ['catch (Card) { use(Card); }', 'use(Ca|rd)'],
+    ['for (const Card of list) { use(Card); }', 'use(Ca|rd)'],
+    ['if (x) { const Card = 1; use(Card); }', 'use(Ca|rd)'],
+    ['{ const a = 1, Card = 2; use(Card); }', 'use(Ca|rd)'],
+    ['class X { Card() { return 1; } }', 'X { Ca|rd()'],
+    ['use(this.Card);', 'this.Ca|rd'],
+    ['const o = { Card: 1 };', '{ Ca|rd:'],
+    ["use('Card');", "'Ca|rd'"],
+    ['// Card', '// Ca|rd'],
+  ])('does not resolve %j at %j', (body, at) => {
+    expect(resolves(body, at)).toBe(false);
+  });
 });

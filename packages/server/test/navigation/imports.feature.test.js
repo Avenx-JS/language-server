@@ -29,6 +29,10 @@ const SESSION = [
   '  signIn(user, remember) {',
   '    this.signedIn = true;',
   '  },',
+  '',
+  '  get theme() {',
+  '    return prefs.theme;',
+  '  },',
   '});',
   '',
 ].join('\n');
@@ -57,7 +61,8 @@ const NAV = [
 const FILES = {
   'avenx.config.json': {},
   'src/global/session.bridge.js': SESSION,
-  'src/global/prefs.bridge.js': "import { bridge } from 'avenx-core/runtime';\nexport default bridge({ state: {} });\n",
+  'src/global/prefs.bridge.js':
+    "import { bridge } from 'avenx-core/runtime';\nexport default bridge({ state: { theme: 'dark' } });\n",
   'src/lib/format.js': 'export const VERSION = 1;\n\nexport function formatDate(date) {\n  return String(date);\n}\n',
   'src/components/nav.component.js': NAV,
   'src/components/card.component.js': '<p>card</p>\n',
@@ -69,6 +74,17 @@ const FILES = {
     "import session from './global/session.bridge.js';",
     '',
     'app.register("Card", Card);',
+    "app.route({ path: '/', guards: [AuthGuard] });",
+    '',
+    'function wrap(Card) {',
+    '  return Card.name;',
+    '}',
+    'const label = (AuthGuard) => AuthGuard.name;',
+    'const { session: mine } = { session };',
+    'const [first] = [session];',
+    '// Card in a comment',
+    "const text = 'Card in a string';",
+    'const options = { Card: 1 };',
     '',
   ].join('\n'),
 };
@@ -199,5 +215,27 @@ describe('other imports', () => {
     // A bridge importing another bridge.
     expect(await definition(BRIDGE, 'import pre|fs')).toEqual(['src/global/prefs.bridge.js:1:0']);
     expect(await definition(BRIDGE, "from 'avenx-core/run|time'")).toBeNull();
+  });
+
+  it('leads from a use of an imported name to the same place as the import', async () => {
+    const APP = 'src/main.app.js';
+    expect(await definition(APP, 'app.register("Card", Ca|rd)')).toEqual(['src/components/card.component.js:0:0']);
+    expect(await definition(APP, 'guards: [Auth|Guard]')).toEqual(['src/guards/auth.guard.js:2:0']);
+    expect(await definition(APP, '{ session: mine } = { sess|ion }')).toEqual([`${BRIDGE}:3:0`]);
+    expect(await definition(APP, '[first] = [sess|ion]')).toEqual([`${BRIDGE}:3:0`]);
+    // A bridge member, used in another bridge.
+    expect(await definition(BRIDGE, 'return prefs.the|me')).toEqual(['src/global/prefs.bridge.js:1:33']);
+    expect(await definition(BRIDGE, 'return pre|fs.theme')).toEqual(['src/global/prefs.bridge.js:1:0']);
+  });
+
+  it('does not resolve names that shadow an import, nor strings, comments and keys', async () => {
+    const APP = 'src/main.app.js';
+    expect(await definition(APP, 'function wrap(Ca|rd)')).toBeNull();
+    expect(await definition(APP, 'return Ca|rd.name')).toBeNull();
+    expect(await definition(APP, 'const label = (Auth|Guard)')).toBeNull();
+    expect(await definition(APP, '=> Auth|Guard.name')).toBeNull();
+    expect(await definition(APP, '// Ca|rd in a comment')).toBeNull();
+    expect(await definition(APP, "'Ca|rd in a string'")).toBeNull();
+    expect(await definition(APP, '{ Ca|rd: 1 }')).toBeNull();
   });
 });

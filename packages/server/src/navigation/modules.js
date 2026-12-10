@@ -244,6 +244,255 @@ export function importReferenceAt(text, from, offset, statements) {
 }
 
 /**
+ * A use of an imported name in a JavaScript module (`*.app.js`, a bridge, a
+ * guard): `Card` in `app.register('Card', Card)`, `AuthGuard` in
+ * `guards: [AuthGuard]`, `prefs.theme`. Not in strings or comments, not a
+ * property key or method name, and not where a declaration, parameter or
+ * destructured binding of the same name shadows the import.
+ * @param {string} text The module.
+ * @param {number} offset
+ * @param {ImportStatement[]} statements
+ * @returns {ImportReference | null}
+ */
+export function moduleReferenceAt(text, offset, statements) {
+  const code = blankComments(text, { strings: true });
+  const word = wordAt(code, offset, /[\w$]/);
+  if (!word || /^\d/.test(word.word) || statements.some((s) => s.start <= word.start && word.end <= s.end)) {
+    return null;
+  }
+  const before = code.slice(0, word.start);
+  const after = code.slice(word.end);
+  if (/[{,]\s*$/.test(before) && /^\s*:/.test(after)) {
+    return null; // a key: `{ Card: … }`
+  }
+  if (/(?:[{};,]|\b(?:get|set|async|static))\s*$/.test(before) && /^\s*\([^()]*\)\s*\{/.test(after)) {
+    return null; // a method: `Card() { … }`
+  }
+  const reference = importReferenceAt(code, 0, offset, statements);
+  if (!reference) {
+    return null;
+  }
+  const local = reference.binding.local;
+  const at = reference.member ? before.lastIndexOf(local) : word.start;
+  return isShadowed(code, local, at, statements) ? null : reference;
+}
+
+/** Keywords whose parenthesized part is not a parameter list. */
+const NOT_PARAMETERS = /(?<![\w$.])(?:if|for|while|switch|with|return|typeof|await|in|of)\s*$/;
+
+/**
+ * Whether a binding other than the import declares `name` in a scope that
+ * contains `at`. An approximation of JavaScript's scoping on source with
+ * comments and strings blanked: `const` / `let` / `var` / `function` /
+ * `class` bind in their block, parameters (also destructured ones, also of
+ * arrows) and `catch` bindings in their function or block. It errs towards
+ * shadowing: a default value that names the import counts as a binding.
+ * @param {string} code
+ * @param {string} name
+ * @param {number} at
+ * @param {ImportStatement[]} statements
+ * @returns {boolean}
+ */
+function isShadowed(code, name, at, statements) {
+  const pairs = bracketPairs(code);
+  const innermost = (pos, kinds = '{([') =>
+    pairs.reduce(
+      (best, pair) =>
+        kinds.includes(code[pair.open]) && pair.open < pos && pos < pair.close && (!best || pair.open > best.open)
+          ? pair
+          : best,
+      null,
+    );
+  const whole = { open: -1, close: code.length };
+  const blockOf = (pos) => innermost(pos, '{') ?? whole;
+  const pairAt = (open) => pairs.find((pair) => pair.open === open);
+  /**
+   * The brace block right after `pos`, if one follows.
+   * @param {number} pos
+   */
+  const blockAfter = (pos) => {
+    const brace = /^\s*\{/.exec(code.slice(pos));
+    return brace ? pairAt(pos + brace[0].length - 1) : null;
+  };
+  /**
+   * Where an arrow's parameters are visible: from them to the end of its block or expression body.
+   * @param {number} from Where the parameters start.
+   * @param {number} arrowEnd Past the `=>`.
+   */
+  const arrowScope = (from, arrowEnd) => ({
+    open: from,
+    close: blockAfter(arrowEnd)?.close ?? expressionEnd(code, arrowEnd),
+  });
+
+  const escaped = name.replace(/\$/g, '\\$');
+  const occurrence = new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`, 'g');
+  for (const match of code.matchAll(occurrence)) {
+    const pos = match.index;
+    const end = pos + name.length;
+    if (statements.some((s) => s.start <= pos && end <= s.end)) {
+      continue;
+    }
+    const before = code.slice(0, pos);
+    const after = code.slice(end);
+    if (/(?<!\.)\.\s*$/.test(before) || /^\s*:/.test(after)) {
+      continue; // `x.Card`, a key
+    }
+    let scope;
+    const keyword = /(?<![\w$.])(const|let|var|class|function\s*\*?)\s*$/.exec(before);
+    if (keyword) {
+      scope = declarationScope(keyword.index);
+    } else if (/,\s*$/.test(before) && /^\s*(?:=(?![=>])|[,;]|$)/.test(after) && declaratorList(pos) !== null) {
+      scope = declarationScope(declaratorList(pos)); // `const a = 1, Card = 2`
+    } else if (/^\s*=>/.test(after)) {
+      scope = arrowScope(pos - 1, end + /^\s*=>/.exec(after)[0].length);
+    } else {
+      scope = patternScope(pos) ?? parameterScope(pos);
+    }
+    if (scope && scope.open < at && at < scope.close) {
+      return true;
+    }
+  }
+  return false;
+
+  /**
+   * The `const` / `let` / `var` keyword of the statement `pos` is in, when the
+   * statement starts with one: walks back over balanced brackets to the start
+   * of the statement.
+   * @param {number} pos
+   * @returns {number | null}
+   */
+  function declaratorList(pos) {
+    let depth = 0;
+    let i = pos - 1;
+    for (; i >= 0; i--) {
+      const char = code[i];
+      if (')]}'.includes(char)) {
+        depth++;
+      } else if ('([{'.includes(char)) {
+        if (depth === 0) {
+          break;
+        }
+        depth--;
+      } else if (char === ';' && depth === 0) {
+        break;
+      }
+    }
+    const keyword = /^\s*(?:const|let|var)(?![\w$])/.exec(code.slice(i + 1, pos));
+    return keyword ? i + 1 + keyword[0].search(/\S/) : null;
+  }
+
+  /**
+   * `const` / `let` in `for (…)` bind in the loop; any other declaration in its block.
+   * @param {number} keywordPos
+   */
+  function declarationScope(keywordPos) {
+    const parens = innermost(keywordPos);
+    if (parens && code[parens.open] === '(' && /(?<![\w$.])for\s*(?:await\s*)?$/.test(code.slice(0, parens.open))) {
+      const body = blockAfter(parens.close + 1);
+      return { open: parens.open, close: body ? body.close : parens.close };
+    }
+    return blockOf(keywordPos);
+  }
+
+  /**
+   * A name in a destructuring pattern of `const` / `let` / `var`, or of parameters.
+   * @param {number} pos
+   */
+  function patternScope(pos) {
+    let pattern = innermost(pos);
+    if (!pattern || code[pattern.open] === '(') {
+      return null;
+    }
+    for (let outer = innermost(pattern.open); outer && code[outer.open] !== '('; outer = innermost(outer.open)) {
+      if (code[outer.open] === '{' && !/[=,:([]\s*$|\.\.\.\s*$/.test(code.slice(0, outer.open))) {
+        break; // a block, not a pattern
+      }
+      pattern = outer;
+    }
+    const keyword = /(?<![\w$.])(?:const|let|var)\s*$/.exec(code.slice(0, pattern.open));
+    if (keyword) {
+      return declarationScope(keyword.index);
+    }
+    return parameterScope(pattern.open);
+  }
+
+  /**
+   * A name in a parameter list (of a function, method or arrow) or `catch (…)`.
+   * @param {number} pos
+   */
+  function parameterScope(pos) {
+    let list = innermost(pos);
+    while (list && code[list.open] !== '(') {
+      list = innermost(list.open);
+    }
+    if (!list || NOT_PARAMETERS.test(code.slice(0, list.open))) {
+      return null;
+    }
+    const arrow = /^\s*=>/.exec(code.slice(list.close + 1));
+    if (arrow) {
+      return arrowScope(list.open, list.close + 1 + arrow[0].length);
+    }
+    const body = blockAfter(list.close + 1);
+    return body ? { open: list.open, close: body.close } : null;
+  }
+}
+
+/**
+ * Where an expression that starts at `from` ends: at a `;` or `,`, a bracket
+ * it did not open, or a line break that no operator continues.
+ * @param {string} code With comments and strings blanked.
+ * @param {number} from
+ * @returns {number}
+ */
+function expressionEnd(code, from) {
+  let depth = 0;
+  for (let i = from; i < code.length; i++) {
+    const char = code[i];
+    if ('([{'.includes(char)) {
+      depth++;
+    } else if (')]}'.includes(char)) {
+      if (depth === 0) {
+        return i;
+      }
+      depth--;
+    } else if (depth === 0 && (char === ';' || char === ',')) {
+      return i;
+    } else if (depth === 0 && char === '\n' && code.slice(from, i).trim()) {
+      const next = /^\s*(\S)/.exec(code.slice(i));
+      if (!next || !/[.?:+\-*/%&|^=<>]/.test(next[1])) {
+        return i;
+      }
+    }
+  }
+  return code.length;
+}
+
+/**
+ * The matching bracket pairs of a text whose comments and strings are blanked.
+ * Unmatched brackets are dropped.
+ * @param {string} code
+ * @returns {Array<{ open: number, close: number }>}
+ */
+function bracketPairs(code) {
+  const pairs = [];
+  const stack = [];
+  const closing = { ')': '(', ']': '[', '}': '{' };
+  for (let i = 0; i < code.length; i++) {
+    const char = code[i];
+    if (char === '(' || char === '[' || char === '{') {
+      stack.push(i);
+    } else if (char in closing) {
+      const index = stack.findLastIndex((open) => code[open] === closing[char]);
+      if (index !== -1) {
+        pairs.push({ open: stack[index], close: i });
+        stack.length = index;
+      }
+    }
+  }
+  return pairs;
+}
+
+/**
  * @param {ImportStatement[]} statements
  * @param {string} local
  * @returns {{ statement: ImportStatement, binding: ImportBinding } | null}
@@ -335,6 +584,8 @@ export async function resolveImportAt({ document, map, offset, open, bridgeParse
     if (hit?.type === 'expression' || hit?.type === 'actionBody') {
       reference = importReferenceAt(document.text, hit.start, offset, statements);
     }
+  } else if (!reference) {
+    reference = moduleReferenceAt(document.text, offset, statements);
   }
   if (!reference) {
     return null;
