@@ -18,6 +18,8 @@ vim.filetype.add({
   pattern = {
     ['.+%.component%.js'] = 'avenx',
     ['.+%.page%.js'] = 'avenx',
+    ['.+%.component%.avx'] = 'avenx',
+    ['.+%.page%.avx'] = 'avenx',
     ['.+%.component%.css'] = 'avenx',
     ['.+%.page%.css'] = 'avenx',
   },

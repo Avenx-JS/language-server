@@ -4,10 +4,15 @@
  * @typedef {'component' | 'page' | 'componentCss' | 'pageCss' | 'app' | 'bridge' | 'guard' | 'config' | 'other'} FileKind
  */
 
-/** Suffixes in match order. */
+/**
+ * Suffixes in match order. A component or page is a `.js` file or, as the
+ * Vite plugin compiles it, an `.avx` file with the same content.
+ */
 const SUFFIXES = Object.freeze([
   ['.component.js', 'component'],
   ['.page.js', 'page'],
+  ['.component.avx', 'component'],
+  ['.page.avx', 'page'],
   ['.component.css', 'componentCss'],
   ['.page.css', 'pageCss'],
   ['.app.js', 'app'],
@@ -23,6 +28,29 @@ const SUFFIXES = Object.freeze([
 export const AVENX_SUFFIXES = Object.freeze(SUFFIXES.map(([suffix]) => suffix));
 
 export const CONFIG_FILE_NAME = 'avenx.config.json';
+
+/**
+ * The extensions of a component or page file, in the order the compiler picks
+ * the file a stylesheet belongs to (`a.component.css` → `a.component.js`, else
+ * `a.component.avx`).
+ */
+export const UNIT_EXTENSIONS = Object.freeze(['.js', '.avx']);
+
+/**
+ * The unit suffix a component or page path ends in (`.component.js`,
+ * `.page.avx`, …), or null. Like {@link detectFileKind}, a suffix alone is not
+ * a unit.
+ * @param {string} path A path or file name.
+ * @returns {string | null}
+ */
+export function unitSuffix(path) {
+  const match = /\.(?:component|page)\.(?:js|avx)$/.exec(path);
+  if (!match) {
+    return null;
+  }
+  const name = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+  return name.length > match[0].length ? match[0] : null;
+}
 
 /**
  * Detects the Avenx file kind from a document URI.

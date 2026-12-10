@@ -18,6 +18,8 @@ and add under _File name patterns_:
 ```text
 *.component.js
 *.page.js
+*.component.avx
+*.page.avx
 *.component.css
 *.page.css
 ```
@@ -37,11 +39,11 @@ _Settings → Languages & Frameworks → Language Servers_, **+** (New Language 
     (on Windows `avenx-language-server.cmd --stdio`)
 - **Mappings** tab, _File name patterns_, add three rows:
 
-  | File type  | File name patterns                                    | Language Id  |
-  | ---------- | ----------------------------------------------------- | ------------ |
-  | HTML       | `*.component.js;*.page.js;*.component.css;*.page.css` | `avenx`      |
-  | JavaScript | `*.app.js;*.bridge.js;*.guard.js`                     | `javascript` |
-  | JSON       | `avenx.config.json`                                   | `json`       |
+  | File type  | File name patterns                                                               | Language Id  |
+  | ---------- | -------------------------------------------------------------------------------- | ------------ |
+  | HTML       | `*.component.js;*.page.js;*.component.avx;*.page.avx;*.component.css;*.page.css` | `avenx`      |
+  | JavaScript | `*.app.js;*.bridge.js;*.guard.js`                                                | `javascript` |
+  | JSON       | `avenx.config.json`                                                              | `json`       |
 
 - **Configuration** tab
   - Server / _Initialization options_:

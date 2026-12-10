@@ -10,6 +10,7 @@ import { LSPErrorCodes, ResponseError } from 'vscode-languageserver/node';
 import { companionCssPath } from '../completion/components.js';
 import { collectSymbols } from '../completion/symbols.js';
 import { declaredBlocks } from '../diagnostics/place.js';
+import { unitSuffix } from '../documents/fileKind.js';
 import { isInside, pathKey, pathToUri, uriToPath } from '../project/paths.js';
 import { walk } from '../project/project.js';
 import { expandMoves, importEdits, importsModules } from './moves.js';
@@ -26,8 +27,19 @@ const RESERVED = new Set([
 /** `<Component is="…">` is the dynamic component. */
 const RESERVED_COMPONENTS = new Set(['Component']);
 
+/** The suffix a new component name is checked against: `.avx` derives the same name. */
 const COMPONENT_SUFFIX = '.component.js';
 const TEST_SUFFIX = '.component.test.js';
+
+/**
+ * `.component.js` or `.component.avx`, when `path` is a component file.
+ * @param {string} path
+ * @returns {string | null}
+ */
+function componentSuffix(path) {
+  const suffix = unitSuffix(path);
+  return suffix?.startsWith('.component.') ? suffix : null;
+}
 
 /**
  * `UserCard` → `user-card`, the file name `avenx generate component` gives.
@@ -134,7 +146,7 @@ export class Renamer {
     for (const { oldUri, newUri } of files) {
       const oldPath = uriToPath(oldUri);
       const newPath = uriToPath(newUri);
-      if (oldPath === null || newPath === null || !oldPath.endsWith(COMPONENT_SUFFIX)) {
+      if (oldPath === null || newPath === null || !componentSuffix(oldPath)) {
         continue;
       }
       const project = this._projects.projectFor(oldUri);
@@ -142,8 +154,17 @@ export class Renamer {
       if (!project || entry?.kind !== 'component') {
         continue;
       }
-      const newName = newPath.endsWith(COMPONENT_SUFFIX) ? project.core.componentNameFromFile(basename(newPath)) : null;
-      if (!newName || newName === entry.name) {
+      const newSuffix = componentSuffix(newPath);
+      const newName = newSuffix ? project.core.componentNameFromFile(basename(newPath)) : null;
+      if (!newName) {
+        continue;
+      }
+      const newBase = basename(newPath).slice(0, -newSuffix.length);
+      if (newName === entry.name) {
+        // Same name, another file (`.js` ↔ `.avx`): only the test's import changes.
+        if (basename(newPath) !== basename(oldPath)) {
+          await this._editTest(edits, oldPath, entry.name, newName, newBase, newSuffix);
+        }
         continue;
       }
       const document = await this._navigator.open(oldPath);
@@ -154,7 +175,7 @@ export class Renamer {
       for (const { document: target, occurrence } of await this._navigator.occurrences(context)) {
         addEdit(edits, target, { range: target.rangeAt(occurrence.start, occurrence.end), newText: newName });
       }
-      await this._editTest(edits, oldPath, entry.name, newName, basename(newPath).slice(0, -COMPONENT_SUFFIX.length));
+      await this._editTest(edits, oldPath, entry.name, newName, newBase, newSuffix);
     }
   }
 
@@ -416,7 +437,7 @@ export class Renamer {
    */
   _filePlan(jsPath, kebab) {
     const dir = dirname(jsPath);
-    const oldBase = basename(jsPath).slice(0, -COMPONENT_SUFFIX.length);
+    const oldBase = basename(jsPath).slice(0, -(componentSuffix(jsPath) ?? COMPONENT_SUFFIX).length);
     const files = [jsPath, companionCssPath(jsPath), join(dir, `${oldBase}${TEST_SUFFIX}`)];
     const renames = files
       .filter((path, index) => index === 0 || existsSync(path))
@@ -435,22 +456,25 @@ export class Renamer {
    * @param {string} oldName
    * @param {string} newName
    * @param {string} newBase The component file's new base name.
+   * @param {string} [newSuffix] The component file's new suffix, when it changes (`.js` ↔ `.avx`).
    */
-  async _editTest(edits, jsPath, oldName, newName, newBase) {
-    const oldBase = basename(jsPath).slice(0, -COMPONENT_SUFFIX.length);
+  async _editTest(edits, jsPath, oldName, newName, newBase, newSuffix) {
+    const oldSuffix = componentSuffix(jsPath) ?? COMPONENT_SUFFIX;
+    const oldBase = basename(jsPath).slice(0, -oldSuffix.length);
     const test = await this._navigator.open(join(dirname(jsPath), `${oldBase}${TEST_SUFFIX}`));
     if (!test) {
       return;
     }
-    const specifier = `./${oldBase}${COMPONENT_SUFFIX}`;
+    const specifier = `./${oldBase}${oldSuffix}`;
     const escaped = oldName.replace(/[$]/g, '\\$');
-    for (const match of test.text.matchAll(new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`, 'g'))) {
+    const names = oldName === newName ? [] : test.text.matchAll(new RegExp(`(?<![\\w$])${escaped}(?![\\w$])`, 'g'));
+    for (const match of names) {
       addEdit(edits, test, { range: test.rangeAt(match.index, match.index + oldName.length), newText: newName });
     }
     for (let at = test.text.indexOf(specifier); at !== -1; at = test.text.indexOf(specifier, at + 1)) {
       addEdit(edits, test, {
         range: test.rangeAt(at, at + specifier.length),
-        newText: `./${newBase}${COMPONENT_SUFFIX}`,
+        newText: `./${newBase}${newSuffix ?? oldSuffix}`,
       });
     }
   }

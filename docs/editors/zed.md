@@ -105,7 +105,7 @@ zed::register_extension!(AvenxExtension);
 ```toml
 name = "Avenx"
 grammar = "html"
-path_suffixes = ["component.js", "page.js", "component.css", "page.css"]
+path_suffixes = ["component.js", "page.js", "component.avx", "page.avx", "component.css", "page.css"]
 block_comment = ["<!-- ", " -->"]
 tab_size = 2
 ```
@@ -133,7 +133,7 @@ over extensions). The server's options go under `lsp`:
 ```jsonc
 {
   "file_types": {
-    "Avenx": ["*.component.js", "*.page.js", "*.component.css", "*.page.css"],
+    "Avenx": ["*.component.js", "*.page.js", "*.component.avx", "*.page.avx", "*.component.css", "*.page.css"],
   },
   "lsp": {
     "avenx-language-server": {

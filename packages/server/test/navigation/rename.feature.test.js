@@ -119,6 +119,7 @@ describe('rename feature', () => {
     expect(capabilities.renameProvider).toEqual({ prepareProvider: true });
     expect(capabilities.workspace.fileOperations.willRename.filters.map((filter) => filter.pattern.glob)).toEqual([
       '**/*.{component,page,app,bridge,guard}.js',
+      '**/*.{component,page}.avx',
       '**/*.{component,page}.css',
       '**/',
     ]);
@@ -226,6 +227,36 @@ describe('rename feature', () => {
         files: [{ oldUri: fixture.uri(COUNTER_CSS), newUri: fixture.uri('src/components/x.component.css') }],
       }),
     ).toBeNull();
+  });
+
+  it('renames an .avx component with its stylesheet and test, and follows .js → .avx in the explorer', async () => {
+    fixture.write('src/components/badge/badge.component.avx', '<span>{{ props.text }}</span>\n');
+    fixture.write('src/components/badge/badge.component.css', '<@css>\n  pill {}\n</@css>\n');
+    fixture.write('src/components/badge/badge.component.test.js', "import Badge from './badge.component.avx';\n");
+    fixture.write(HOME, '<main>\n  <Badge text="new" />\n</main>\n');
+    await start();
+    const { texts, renames } = apply(await rename(await at(HOME, '<Badge'), 'StatusPill'));
+    expect(texts[HOME]).toContain('<StatusPill text="new" />');
+    expect(texts['src/components/badge/badge.component.test.js']).toBe(
+      "import StatusPill from './status-pill.component.avx';\n",
+    );
+    expect(renames).toEqual([
+      'src/components/badge/badge.component.avx -> src/components/badge/status-pill.component.avx',
+      'src/components/badge/badge.component.css -> src/components/badge/status-pill.component.css',
+      'src/components/badge/badge.component.test.js -> src/components/badge/status-pill.component.test.js',
+      'src/components/badge -> src/components/status-pill',
+    ]);
+
+    // Same name, other format: the stylesheet stays, the test imports the new file.
+    const moved = apply(
+      await session.client.sendRequest(WillRenameFilesRequest.type, {
+        files: [
+          { oldUri: fixture.uri(USER_CARD), newUri: fixture.uri('src/components/user-card/user-card.component.avx') },
+        ],
+      }),
+    );
+    expect(moved.renames).toEqual([]);
+    expect(moved.texts[USER_CARD_TEST]).toContain("import UserCard from './user-card.component.avx';");
   });
 });
 

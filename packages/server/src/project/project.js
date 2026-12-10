@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { PAGES_DIR } from '../avenx/adapter.js';
+import { UNIT_EXTENSIONS } from '../documents/fileKind.js';
 import { parseConfig } from './config.js';
 import { isInside, pathKey, pathToUri } from './paths.js';
 import { ComponentRegistry } from './registry.js';
@@ -8,10 +10,11 @@ import { ComponentRegistry } from './registry.js';
 /** Directory names never scanned, anywhere. */
 export const IGNORED_DIR_NAMES = new Set(['node_modules', '.git']);
 
-const SOURCES = [
-  { suffix: '.component.js', css: '.component.css', kind: 'component' },
-  { suffix: '.page.js', css: '.page.css', kind: 'page' },
-];
+/** Component and page sources, `.js` before `.avx` (see UNIT_EXTENSIONS). */
+const SOURCES = UNIT_EXTENSIONS.flatMap((extension) => [
+  { suffix: `.component${extension}`, css: '.component.css', kind: 'component' },
+  { suffix: `.page${extension}`, css: '.page.css', kind: 'page' },
+]);
 
 /**
  * One Avenx project: a directory with an avenx.config.json, its parsed
@@ -85,8 +88,8 @@ export class Project {
 
   /**
    * How the compiler would register `path`: as a component (any
-   * `*.component.js` below `srcDir`), a page (`*.page.js` below
-   * `srcDir/pages`), or not at all.
+   * `*.component.js` / `*.component.avx` below `srcDir`), a page
+   * (`*.page.js` / `*.page.avx` below `srcDir/pages`), or not at all.
    * @param {string} path
    * @returns {{ kind: 'component' | 'page', name: string, cssPath: string } | null}
    */
@@ -110,17 +113,18 @@ export class Project {
   }
 
   /**
-   * If `path` is a companion stylesheet, the `.js` file it belongs to.
+   * If `path` is a companion stylesheet, the component or page file it
+   * belongs to: the first of `.js` and `.avx` that exists, as the compiler
+   * resolves it, else the `.js` file.
    * @param {string} path
+   * @param {(path: string) => boolean} [exists]
    * @returns {string | null}
    */
-  static jsPathForCss(path) {
-    for (const source of SOURCES) {
-      if (path.endsWith(source.css) && basename(path).length > source.css.length) {
-        return path.slice(0, -source.css.length) + source.suffix;
-      }
-    }
-    return null;
+  static jsPathForCss(path, exists = existsSync) {
+    const candidates = SOURCES.filter(
+      (source) => path.endsWith(source.css) && basename(path).length > source.css.length,
+    ).map((source) => path.slice(0, -source.css.length) + source.suffix);
+    return candidates.find((candidate) => exists(candidate)) ?? candidates[0] ?? null;
   }
 
   /**

@@ -18,6 +18,7 @@ const kindsWith = (extension) =>
 export const RENAMED_FILES = {
   filters: [
     { scheme: 'file', pattern: { glob: `**/*.{${kindsWith('.js')}}.js`, matches: 'file' } },
+    { scheme: 'file', pattern: { glob: `**/*.{${kindsWith('.avx')}}.avx`, matches: 'file' } },
     { scheme: 'file', pattern: { glob: `**/*.{${kindsWith('.css')}}.css`, matches: 'file' } },
     { scheme: 'file', pattern: { glob: '**/', matches: 'folder' } },
   ],

@@ -23,6 +23,8 @@ extends: Packages/HTML/HTML.sublime-syntax
 file_extensions:
   - component.js
   - page.js
+  - component.avx
+  - page.avx
   - component.css
   - page.css
 contexts: {}

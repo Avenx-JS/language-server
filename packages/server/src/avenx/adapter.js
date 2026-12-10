@@ -616,14 +616,19 @@ export class AvenxCore {
 
   /**
    * The registered name of a component or page file, as the compiler derives
-   * it (`user-card.component.js` → `UserCard`, `home.page.js` → `Home`).
-   * @param {string} fileName A base name ending in `.component.js` or `.page.js`.
+   * it (`user-card.component.js` → `UserCard`, `home.page.js` → `Home`; the
+   * same for `.avx`).
+   * @param {string} fileName A base name ending in `.component.js`, `.page.js`,
+   *   `.component.avx` or `.page.avx`.
    * @returns {string}
    */
   componentNameFromFile(fileName) {
-    // avenx-core only strips ".component.js"; strip ".page.js" first so pages
-    // get the same PascalCase derivation the compiler applies to them.
-    return this._componentNameFromFile(fileName.replace(/\.page\.js$/, ''));
+    // avenx-core only strips ".component.js": hand it that spelling of an
+    // .avx component, and strip ".page.js" / ".page.avx" first so pages get
+    // the same PascalCase derivation the compiler applies to them.
+    return this._componentNameFromFile(
+      fileName.replace(/\.page\.(?:js|avx)$/, '').replace(/\.component\.avx$/, '.component.js'),
+    );
   }
 
   /**

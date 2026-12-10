@@ -107,6 +107,8 @@ describe('the bundled avenx-core', () => {
       'user_card.component.js': 'UserCard',
       'home.page.js': 'Home',
       'order-history.page.js': 'OrderHistory',
+      'user-card.component.avx': 'UserCard',
+      'order-history.page.avx': 'OrderHistory',
     };
     for (const [file, name] of Object.entries(cases)) {
       expect(core.componentNameFromFile(file)).toBe(name);

@@ -38,6 +38,9 @@ it has one, else the one bundled with the server.
 - **Editor guides** for Neovim, Zed, Helix, Sublime Text and JetBrains IDEs (LSP4IJ) in `docs/editors/`. Like the VS
   Code extension, they keep app files, bridges and guards in the JavaScript language and attach the server next to
   the editor's JavaScript server.
+- **`.avx` components and pages**: `*.component.avx` and `*.page.avx`, which the Vite plugin compiles, are
+  recognized like `*.component.js` / `*.page.js`: registered, checked, paired with their stylesheet (the `.js` file
+  first, as the compiler pairs them) and renamed with their files.
 
 ### Added — language features
 

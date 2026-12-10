@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { detectFileKind } from '../../src/documents/fileKind.js';
+import { detectFileKind, unitSuffix } from '../../src/documents/fileKind.js';
 
 describe('detectFileKind', () => {
   it.each([
     ['file:///app/src/components/user-card.component.js', 'component'],
     ['file:///app/src/pages/home.page.js', 'page'],
+    ['file:///app/src/components/user-card.component.avx', 'component'],
+    ['file:///app/src/pages/home.page.avx', 'page'],
     ['file:///app/src/components/user-card.component.css', 'componentCss'],
     ['file:///app/src/pages/home.page.css', 'pageCss'],
     ['file:///app/src/main.app.js', 'app'],
@@ -32,6 +34,9 @@ describe('detectFileKind', () => {
     'file:///app/styles.css',
     'file:///app/component.js',
     'file:///app/.component.js',
+    'file:///app/.component.avx',
+    'file:///app/legacy.avx',
+    'file:///app/home.component.html',
     'file:///app/home.page.ts',
     'file:///app/home.component.js.map',
     'file:///app/Home.Component.js',
@@ -48,6 +53,15 @@ describe('detectFileKind', () => {
   it('falls back to the raw string for an unparsable URI', () => {
     expect(detectFileKind('relative/home.page.js')).toBe('page');
     expect(detectFileKind('relative/home.page.js?x')).toBe('page');
+  });
+
+  it('gives the unit suffix of a component or page path', () => {
+    expect(unitSuffix('/app/src/a.component.js')).toBe('.component.js');
+    expect(unitSuffix('C:\\app\\src\\a.component.avx')).toBe('.component.avx');
+    expect(unitSuffix('home.page.avx')).toBe('.page.avx');
+    expect(unitSuffix('/app/src/.page.avx')).toBeNull();
+    expect(unitSuffix('/app/src/a.component.css')).toBeNull();
+    expect(unitSuffix('/app/src/main.app.js')).toBeNull();
   });
 
   it('keeps an undecodable name as is', () => {

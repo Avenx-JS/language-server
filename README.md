@@ -12,7 +12,7 @@ Editor support for [Avenx-JS](https://github.com/Avenx-JS/avenx-js) projects thr
 - **VS Code:** the [Avenx extension](https://github.com/Avenx-JS/vscode-extension) starts this server. It also brings
   the grammar, snippets and, when the server cannot start, save-time `avenx check` diagnostics.
 - **Other editors:** `npm i -g avenx-language-server`, then run `avenx-language-server --stdio` for
-  `*.component.js`, `*.page.js`, their `*.component.css` / `*.page.css` stylesheets, `avenx.config.json` and, next to
+  `*.component.js`, `*.page.js` (or `*.component.avx` / `*.page.avx`), their `*.component.css` / `*.page.css` stylesheets, `avenx.config.json` and, next to
   the editor's JavaScript server, `*.app.js`, `*.bridge.js` and `*.guard.js`. Setup guides: [Neovim](docs/editors/neovim.md), [Zed](docs/editors/zed.md),
   [Helix](docs/editors/helix.md), [Sublime Text](docs/editors/sublime-text.md),
   [JetBrains (LSP4IJ)](docs/editors/jetbrains.md); file types, options and settings are in the
@@ -36,7 +36,7 @@ Releases follow [SemVer](https://semver.org/); changes are listed in [CHANGELOG.
 ## Goal
 
 Any LSP-capable editor (VS Code, Neovim, Zed, Helix, JetBrains via an LSP plugin) should get the same diagnostics,
-completions and navigation the Avenx compiler already knows about. That covers `*.component.js` / `*.page.js` files,
+completions and navigation the Avenx compiler already knows about. That covers `*.component.js` / `*.page.js` files (and their `*.component.avx` / `*.page.avx` form),
 their `*.css` companions with `<@css>` blocks, and `avenx.config.json`.
 
 The server reuses `avenx-core` (parser, compiler, tooling) instead of re-implementing the language. APIs it is missing

@@ -52,6 +52,8 @@ describe('cross-file helpers', () => {
     expect(companionCssPath('/p/src/pages/home.page.js')).toBe('/p/src/pages/home.page.css');
     expect(companionCssPath('/p/src/main.app.js')).toBeNull();
     expect(companionCssPath('/p/src/.component.js')).toBeNull();
+    expect(companionCssPath('/p/src/a.component.avx')).toBe('/p/src/a.component.css');
+    expect(companionCssPath('/p/src/pages/home.page.avx')).toBe('/p/src/pages/home.page.css');
   });
 
   it('tells component tags from elements', () => {

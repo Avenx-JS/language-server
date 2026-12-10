@@ -32,6 +32,8 @@ language-id = "avenx"
 file-types = [
   { glob = "*.component.js" },
   { glob = "*.page.js" },
+  { glob = "*.component.avx" },
+  { glob = "*.page.avx" },
   { glob = "*.component.css" },
   { glob = "*.page.css" },
 ]

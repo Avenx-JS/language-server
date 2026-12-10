@@ -32,6 +32,14 @@ traces go to the output channel with `avenx.trace.server`.
 Guides for Neovim, Zed, Helix, Sublime Text and JetBrains IDEs (LSP4IJ), with the file type setup each editor needs:
 [docs/editors](https://github.com/Avenx-JS/language-server/tree/main/docs/editors).
 
+### File types
+
+A component is a `*.component.js` file below `srcDir`, a page a `*.page.js` file below `srcDir/pages`. The
+`*.component.avx` / `*.page.avx` spelling that the Vite plugin compiles is the same format and gets the same
+features. A `*.component.css` / `*.page.css` stylesheet belongs to the `.js` file of its name, else to the `.avx`
+one, as the compiler pairs them. Renaming a component keeps its extension; renaming `a.component.js` to
+`a.component.avx` in the explorer updates the import in its colocated test.
+
 ### Status for clients
 
 Custom messages let a client show the server state without parsing log lines:

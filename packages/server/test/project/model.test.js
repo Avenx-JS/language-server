@@ -3,6 +3,7 @@ import { FileChangeType } from 'vscode-languageserver/node';
 import { DocumentStore } from '../../src/documents/store.js';
 import { ProjectModel } from '../../src/project/model.js';
 import { pathKey } from '../../src/project/paths.js';
+import { Project } from '../../src/project/project.js';
 import { createFixture, MONOREPO } from '../helpers/fixture.js';
 
 let fixture;
@@ -126,6 +127,43 @@ describe('watched files', () => {
     expect(shop().registry.get('PriceTag').cssUri).toBe(css);
     await deleted(fixture.remove('apps/shop/src/components/nested/price-tag.component.css'));
     expect(shop().registry.get('PriceTag').cssUri).toBeNull();
+  });
+
+  it('registers .avx components and pages, paired with their stylesheets', async () => {
+    fixture.write('apps/shop/src/components/cart-badge.component.css', '');
+    const component = fixture.write('apps/shop/src/components/cart-badge.component.avx', '');
+    const page = fixture.write('apps/shop/src/pages/checkout.page.avx', '');
+    await created(component, page);
+    expect(shop().registry.get('CartBadge')).toMatchObject({
+      kind: 'component',
+      jsUri: component,
+      cssUri: fixture.uri('apps/shop/src/components/cart-badge.component.css'),
+    });
+    expect(shop().registry.get('Checkout')).toMatchObject({ kind: 'page', jsUri: page, cssUri: null });
+
+    const css = fixture.write('apps/shop/src/pages/checkout.page.css', '');
+    await created(css);
+    expect(shop().registry.get('Checkout').cssUri).toBe(css);
+    await deleted(fixture.remove('apps/shop/src/pages/checkout.page.css'));
+    expect(shop().registry.get('Checkout').cssUri).toBeNull();
+
+    // A full scan finds them too, and pairs a stylesheet with the .js file before the .avx one.
+    fixture.write('apps/shop/src/components/both.component.js', '');
+    fixture.write('apps/shop/src/components/both.component.avx', '');
+    const fresh = new ProjectModel({ documents, logger: log });
+    await fresh.addFolders([{ uri: fixture.uri('') }]);
+    const project = fresh.projectFor(fixture.uri('apps/shop/avenx.config.json'));
+    expect(project.registry.get('CartBadge').jsUri).toBe(component);
+    expect(project.registry.get('Checkout').jsUri).toBe(page);
+    expect(Project.jsPathForCss(fixture.path('apps/shop/src/components/both.component.css'))).toBe(
+      fixture.path('apps/shop/src/components/both.component.js'),
+    );
+    expect(Project.jsPathForCss(fixture.path('apps/shop/src/components/cart-badge.component.css'))).toBe(
+      fixture.path('apps/shop/src/components/cart-badge.component.avx'),
+    );
+    expect(Project.jsPathForCss(fixture.path('apps/shop/src/components/none.component.css'))).toBe(
+      fixture.path('apps/shop/src/components/none.component.js'),
+    );
   });
 
   it('handles a deleted and a moved-in folder', async () => {

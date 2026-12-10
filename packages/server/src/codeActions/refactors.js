@@ -6,11 +6,12 @@
  * component gets a free placeholder name, to be renamed with F2 (which renames
  * a component's files too).
  */
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { CodeActionKind } from 'vscode-languageserver/node';
 import { collectSymbols } from '../completion/symbols.js';
 import { companionCssPath } from '../completion/components.js';
 import { declaredBlocks, styleBlockUses } from '../diagnostics/place.js';
+import { unitSuffix } from '../documents/fileKind.js';
 import { ownerOf } from '../hover/hover.js';
 import { kebabCase } from '../navigation/rename.js';
 import { resolveName, scanIdentifiers } from '../navigation/symbols.js';
@@ -231,12 +232,14 @@ async function extractComponent({ document, map, project, documents, support }, 
   const registry = new Set(project.registry.all().map((entry) => entry.name));
   const name = freeName(EXTRACTED_COMPONENT, (candidate) => registry.has(candidate));
   const kebab = kebabCase(name);
-  const ownKebab = basename(path).replace(/\.(component|page)\.js$/, '');
+  const ownSuffix = unitSuffix(path) ?? '.component.js';
+  const ownKebab = basename(path).slice(0, -ownSuffix.length);
   const dir =
     document.kind === 'component' && basename(dirname(path)) !== ownKebab
       ? dirname(path)
       : join(project.srcPath, 'components', kebab);
-  const jsPath = join(dir, `${kebab}.component.js`);
+  // The new component is written in the same format as the file it comes from.
+  const jsPath = join(dir, `${kebab}.component${extname(ownSuffix)}`);
 
   // The part, with props for what it reads, dedented.
   let part = text.slice(start, end);

@@ -112,6 +112,20 @@ describe('push diagnostics', () => {
     expect(latest(CARD).diagnostics).toEqual([]);
   });
 
+  it('checks an .avx component with its stylesheet like a .js one', async () => {
+    const avx = 'src/components/badge.component.avx';
+    fixture.write(avx, CLEAN);
+    fixture.write('src/components/badge.component.css', '<@css>\n  pill { color: red; }\n</@css>\n');
+    await start();
+    await open(avx, UNDECLARED, 'avenx');
+    await waitFor(() => codes(avx)?.includes('AVX_W03'), TIMEOUT);
+    expect(latest(avx).diagnostics[0].message).toMatch(/"missing"/);
+
+    await change(avx, 2, '<div>\n  <p @css pill>Hi</p>\n</div>\n');
+    await waitFor(() => latest(avx).version === 2, TIMEOUT);
+    expect(latest(avx).diagnostics).toEqual([]);
+  });
+
   it('reports errors as errors', async () => {
     await start();
     await open(CARD, '<state a="1" />\n<p>{{ a + }}</p>\n');

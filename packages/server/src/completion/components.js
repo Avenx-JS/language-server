@@ -9,6 +9,7 @@
 import { basename } from 'node:path';
 import { CompletionItemKind, InsertTextFormat, MarkupKind } from 'vscode-languageserver/node';
 import { declaredBlocks } from '../diagnostics/place.js';
+import { unitSuffix } from '../documents/fileKind.js';
 import { pathToUri, uriToPath } from '../project/paths.js';
 
 /**
@@ -75,8 +76,8 @@ export function propsReadBy(text) {
  * @returns {string | null}
  */
 export function companionCssPath(path) {
-  const match = /\.(component|page)\.js$/.exec(path);
-  return match && basename(path).length > match[0].length ? `${path.slice(0, -3)}.css` : null;
+  const suffix = unitSuffix(path);
+  return suffix && `${path.slice(0, -suffix.length)}${suffix.slice(0, suffix.lastIndexOf('.'))}.css`;
 }
 
 /**
