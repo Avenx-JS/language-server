@@ -105,6 +105,67 @@ describe('Checker', () => {
   });
 });
 
+describe('records with a bare file name', () => {
+  const BRIDGE = 'src/global/session.bridge.js';
+  // As avenx check --json of 1.0.0-rc.1 reports it.
+  const W41 = {
+    file: 'bridge.js',
+    code: 'AVX_W41',
+    severity: 'warning',
+    message:
+      `session.setValue is never invoked from a template, action, computed, resource or guard (${BRIDGE}:13).\n` +
+      'Lifecycle actions the runtime calls by name are exempt. Delete it, or wire up the call site it is waiting for.',
+  };
+
+  it('takes the location from a (path:line) reference in the message', () => {
+    expect(checker._normalize(W41, { root: fixture.root }, CONFIG)).toMatchObject({
+      file: fixture.path(BRIDGE),
+      code: 'AVX_W41',
+      line: 13,
+    });
+  });
+
+  it('prefers the reference to a position that belongs to the unplaceable file', () => {
+    const record = checker._normalize({ ...W41, line: 2, column: 4 }, { root: fixture.root }, CONFIG);
+    expect(record).toMatchObject({ file: fixture.path(BRIDGE), line: 13 });
+    expect(record.column).toBeUndefined();
+  });
+
+  it('still names no file when there is no usable location', () => {
+    const record = { ...W41, message: 'session.setValue is never invoked.' };
+    expect(checker._normalize(record, { root: fixture.root }, CONFIG).file).toBeNull();
+    expect(
+      checker._normalize({ ...W41, file: undefined, message: 'x (bridge.js:3)' }, { root: fixture.root }, CONFIG).file,
+    ).toBeNull();
+  });
+
+  it('keeps a bare file name that resolves', () => {
+    const record = checker._normalize(W41, { root: fixture.root, dir: fixture.path('src/global') }, CONFIG);
+    expect(record.file).toBe(fixture.path('src/global/bridge.js'));
+  });
+
+  it('places the unused bridge action of a project check on the bridge', () => {
+    const project = createFixture({
+      'avenx.config.json': {},
+      [CARD]:
+        "import session from '../global/session.bridge.js';\n" +
+        '<state count="0" />\n' +
+        '<div><p>{{ count }} {{ session.value }}</p></div>\n',
+      [BRIDGE]:
+        "import { bridge } from 'avenx-core/runtime';\n\n" +
+        "export default bridge({ state: { value: '' }, setValue(v) { this.value = v; } });\n",
+    });
+    try {
+      const records = checker.checkProject({ root: project.root, config: CONFIG, overlay: new Map() });
+      expect(records.filter((r) => r.code === 'AVX_W41')).toEqual([
+        expect.objectContaining({ file: project.path(BRIDGE), line: 3, origin: 'project' }),
+      ]);
+    } finally {
+      project.dispose();
+    }
+  });
+});
+
 describe('unit checks of a larger project', () => {
   let project;
   const PAGE = 'src/pages/home.page.js';

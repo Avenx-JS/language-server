@@ -342,8 +342,16 @@ export class Checker {
       return null;
     }
     const split = splitCodeFrame(stripAnsi(String(record.message ?? '')));
+    let file = resolveFile(record.file, base);
+    // A file that is missing or a bare name that cannot be placed (rc.1
+    // reports AVX_W41 on `bridge.js`): the message may still carry the real
+    // location as a `(path:line[:column])` reference.
+    const reference = file === null ? messageReference(split.message) : null;
+    if (reference) {
+      file = resolveFile(reference.file, base);
+    }
     const result = {
-      file: resolveFile(record.file, base),
+      file,
       code,
       severity,
       message: split.message.replace(new RegExp(`^\\[?${code}\\]?\\s*:?\\s*`), '').trim() || code,
@@ -352,9 +360,18 @@ export class Checker {
     if (frame) {
       result.frame = frame;
     }
-    for (const key of ['line', 'column', 'endLine', 'endColumn', 'length']) {
-      if (Number.isFinite(record[key])) {
-        result[key] = record[key];
+    if (reference && file !== null) {
+      // The record's own position, if any, belongs to the file it could not name.
+      for (const key of ['line', 'column']) {
+        if (reference[key] !== undefined) {
+          result[key] = reference[key];
+        }
+      }
+    } else {
+      for (const key of ['line', 'column', 'endLine', 'endColumn', 'length']) {
+        if (Number.isFinite(record[key])) {
+          result[key] = record[key];
+        }
       }
     }
     return result;
@@ -459,18 +476,39 @@ export function recordFromLog(severity, args) {
   record.message = message;
   record.code ??= /\[?(AVX_[A-Z0-9]+)\]?/.exec(message)?.[1] ?? null;
   if (!record.file) {
-    const reference = /\(([^()\s]+?\.(?:js|css))(?::(\d+)(?::(\d+))?)?\)/.exec(message);
+    const reference = messageReference(message);
     if (reference) {
-      record.file = reference[1];
-      if (reference[2]) {
-        record.line ??= Number(reference[2]);
+      record.file = reference.file;
+      if (reference.line !== undefined) {
+        record.line ??= reference.line;
       }
-      if (reference[3]) {
-        record.column ??= Number(reference[3]);
+      if (reference.column !== undefined) {
+        record.column ??= reference.column;
       }
     }
   }
   return record;
+}
+
+/**
+ * The first `(file.js:line:column)` reference in a message; line and column
+ * are optional.
+ * @param {string} message
+ * @returns {{ file: string, line?: number, column?: number } | null}
+ */
+export function messageReference(message) {
+  const match = /\(([^()\s]+?\.(?:js|css))(?::(\d+)(?::(\d+))?)?\)/.exec(String(message ?? ''));
+  if (!match) {
+    return null;
+  }
+  const reference = { file: match[1] };
+  if (match[2]) {
+    reference.line = Number(match[2]);
+  }
+  if (match[3]) {
+    reference.column = Number(match[3]);
+  }
+  return reference;
 }
 
 /**
