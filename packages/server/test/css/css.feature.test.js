@@ -106,7 +106,11 @@ describe('in a stylesheet', () => {
     project = await startProject();
     const { textDocument, text } = await project.openFixture(COUNTER_CSS);
     const colors = await project.request(DocumentColorRequest.type, { textDocument });
-    const byText = Object.groupBy(colors, (info) => slice(text, info.range));
+    // Not Object.groupBy: CI runs on Node 20, which does not have it.
+    const byText = {};
+    for (const info of colors) {
+      (byText[slice(text, info.range)] ??= []).push(info);
+    }
     expect(Object.keys(byText).sort()).toEqual([
       '#1e1b4b',
       '#6366f1',
