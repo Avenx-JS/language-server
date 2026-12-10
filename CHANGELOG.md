@@ -76,6 +76,12 @@ it has one, else the one bundled with the server.
   standard type `variable` with `readonly`, appended to the legend), workspace symbols, and quick fixes for `AVX_W58`
   (take the suggested token, or declare it in `<@global>`), which is placed on the token in the stylesheet. Standard
   at-rules (`@media`, `@keyframes`, …) are never tokens.
+- **CSS in stylesheets and `style` attributes**: property, value and at-rule completion, hover documentation, color
+  swatches and the color picker (new capability `colorProvider`, also for `@def` values and token references; picking
+  a color on a reference changes the winning declaration in the same stylesheet, never the reference), and CSS
+  validation with source `avenx(css)`. `vscode-css-languageservice` is a new dependency of the server, imported on the
+  first CSS request only. Stylesheets of projects with `style.preprocessor` `scss` or `less` are read as such; the
+  indented `sass` syntax gets none of it. See [CSS](packages/server/README.md#css).
 - **Document links**: relative imports, asset URLs in templates and stylesheets (`src`, `href`, `srcset`, `url(…)`)
   and the path settings of `avenx.config.json` are clickable when their target exists.
 - **Rename** of state keys, actions, style blocks and components, including the component's files.
@@ -99,7 +105,8 @@ it has one, else the one bundled with the server.
 ### Added — settings
 
 - `avenx.diagnostics.enable`, `avenx.diagnostics.debounceMs`, `avenx.diagnostics.accessibility`,
-  `avenx.diagnostics.componentTagNaming`, `avenx.completion.snippets` and `avenx.format.enable`, read per workspace
+  `avenx.diagnostics.componentTagNaming`, `avenx.diagnostics.css`, `avenx.completion.snippets` and
+  `avenx.format.enable`, read per workspace
   folder through `workspace/configuration` and applied without a restart. See the
   [server README](packages/server/README.md#settings).
 

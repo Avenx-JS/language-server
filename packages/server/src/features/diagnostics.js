@@ -18,7 +18,8 @@ export function supportsPull(clientCapabilities) {
 const services = new WeakMap();
 
 /**
- * The warnings and errors of `avenx check`, while typing. Pushed with
+ * The warnings and errors of `avenx check`, while typing, and the CSS
+ * service's validation of stylesheets and `style` attributes. Pushed with
  * `textDocument/publishDiagnostics`, or pulled when the client supports it.
  * @type {import('./index.js').Feature}
  */
@@ -43,6 +44,8 @@ export const diagnosticsFeature = {
       logger,
       // Looked up per check: the javascript feature registers after this one.
       javascript: () => context.javascript,
+      // Likewise the css feature.
+      css: () => context.css,
       publish: pull ? null : (params) => connection.sendDiagnostics(params),
       refresh:
         pull && clientCapabilities.workspace?.diagnostics?.refreshSupport

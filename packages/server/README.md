@@ -105,6 +105,7 @@ that sends nothing gets the defaults.
 | `avenx.diagnostics.accessibility`      | `true`        | Accessibility checks (see [Diagnostics](#diagnostics))                                      |
 | `avenx.diagnostics.componentTagNaming` | `true`        | Component tag casing check (see [Diagnostics](#diagnostics))                                |
 | `avenx.diagnostics.typeCheck`          | `"off"`       | `off`, `warning` or `error`: TypeScript's type errors (see [Type checking](#type-checking)) |
+| `avenx.diagnostics.css`                | `true`        | CSS validation of stylesheets and `style` attributes (see [CSS](#css))                      |
 | `avenx.completion.snippets`            | `true`        | Completions with tab stops and placeholders. Off: the same items, inserted as plain text    |
 | `avenx.format.enable`                  | `true`        | `textDocument/formatting`. Off: formatting requests return no edit                          |
 | `avenx.coreResolution`                 | `"workspace"` | `workspace` or `bundled` avenx-core. Not read here: see below                               |
@@ -509,6 +510,45 @@ The tokens are indexed per project from the open stylesheets and the files on di
 file watcher events and registry changes. Completion, hover, navigation, rename, semantic tokens, the `AVX_W58` quick
 fixes and workspace symbols use it. `AVX_W58` (unresolved token, reported by avenx-core versions that have it) is
 placed on the token in the stylesheet, since avenx-core counts lines in the CSS after substitution.
+
+### CSS
+
+In the `<@css>` and `<@global>` sections of a stylesheet and in static `style="…"` attributes of a template, the
+server offers what a plain `.css` file gets, from [`vscode-css-languageservice`][css-service] (the CSS support of VS
+Code itself):
+
+| Feature                                                                  | Request                                                        |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------- |
+| Property, value and at-rule completion (`disp` → `display`, `display: `) | `textDocument/completion`, after the Avenx items               |
+| Property and at-rule documentation with browser support                  | `textDocument/hover`, where there is no Avenx hover            |
+| Color swatches and the color picker                                      | `textDocument/documentColor`, `textDocument/colorPresentation` |
+| Validation (unknown property, missing `;`, empty rule, …)                | diagnostics with source `avenx(css)`                           |
+
+- **How it reads them.** Each request works on a virtual CSS text of the file with the same length and lines, in
+  which everything that is not CSS is blank ([`src/css/virtualCss.js`](src/css/virtualCss.js)): no offset mapping is
+  needed. In a stylesheet, the section tags and the `@def` declarations are blanked, and a token reference
+  (`@primary`) is read as an identifier of the same length. A static `style="color: red"` is read as the rule
+  `x{color: red}` in place of `="…"`; a value with `{{ }}` is left out. Avenx block names (`container {`) are type
+  selectors to the service, which accepts them.
+- **Tokens.** No CSS diagnostic is reported on a token reference. After `@`, completion offers the tokens and the
+  at-rules (`@media`), not values. Hover on a token is the Avenx one (its value and where it is declared).
+- **Colors.** Literals and the values of `@def` declarations get a swatch; a token reference shows the color of the
+  value that wins. Picking a color on a reference never replaces the reference: when the winning declaration is in
+  the same stylesheet, its value changes (in the notation it is written in), otherwise nothing does.
+- **Validation** runs with the unit check and can be turned off with `avenx.diagnostics.css`. A finding on a line
+  where `avenx check` reports something is dropped, so the same problem is not shown twice. `style=""` is not an
+  empty rule.
+- **Preprocessors.** With `style.preprocessor` set to `scss` in `avenx.config.json` (a `${NAME}` placeholder is read
+  from the environment, as avenx-core does), stylesheets are read with the SCSS service, with `less` with the LESS
+  one, otherwise as CSS (`postcss` included). The indented `sass` syntax has no service, so those stylesheets get none
+  of these features. `style` attributes are always CSS.
+- **Loaded on demand.** The package is imported by the first request that needs it, never at startup, and not for a
+  file without CSS. Only [`src/css/registry.js`](src/css/registry.js) imports it.
+- **VS Code.** Its own CSS support only runs in `css`, `scss` and `less` documents, never in embedded regions of
+  `avenx` ones. Its default color decorators (`editor.defaultColorDecorators`, `auto`) only show where no color
+  provider answers, so the swatches are not doubled unless that setting is `always`.
+
+[css-service]: https://github.com/microsoft/vscode-css-languageservice
 
 ### Outline, folding and selection
 

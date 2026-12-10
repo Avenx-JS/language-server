@@ -5,6 +5,7 @@ import {
 } from 'vscode-languageserver/node';
 import { gatherCrossFile } from '../completion/components.js';
 import { closingTagFor, complete, completeStylesheet } from '../completion/tags.js';
+import { cssCompletion } from '../css/features.js';
 import { completionAt, javascriptContext, JAVASCRIPT_ITEM, resolveCompletion } from '../javascript/features.js';
 import { globalRulesOf } from '../javascript/globals.js';
 
@@ -30,6 +31,10 @@ const STYLESHEET_KINDS = new Set(['componentCss', 'pageCss']);
  * globals and the component's names. An Avenx item wins over TypeScript's of
  * the same name. While TypeScript loads, the Avenx items come alone.
  * `completionItem/resolve` adds TypeScript's type and JSDoc to its items.
+ *
+ * In stylesheet sections and static `style` attributes, the CSS language
+ * service's properties, values and at-rules (`context.css`) follow the Avenx
+ * items.
  * @type {import('./index.js').Feature}
  */
 export const completionFeature = {
@@ -50,6 +55,18 @@ export const completionFeature = {
      */
     const snippetsFor = async (uri) => snippetSupport && (await settings.get(uri)).completion.snippets;
 
+    /**
+     * The CSS service's completion when `offset` is in CSS, else null.
+     * @param {import('../documents/document.js').AvenxDocument} document
+     * @param {import('../regions/model.js').RegionMap} map
+     * @param {number} offset
+     * @param {boolean} snippets
+     */
+    const cssCompletionAt = async (document, map, offset, snippets) => {
+      const css = await context.css?.contextAt(document, map, offset);
+      return css ? cssCompletion(css, document, offset, { snippets }) : null;
+    };
+
     /** @param {string} uri */
     const sourceDocument = (uri) => {
       const document = documents.get(uri);
@@ -65,15 +82,16 @@ export const completionFeature = {
           snippetsFor(document.uri),
           context.styleDefs.tableFor(project, document),
         ]);
+        const offset = document.offsetAt(position);
         const items = completeStylesheet({
           document,
-          offset: document.offsetAt(position),
-          regionAt: (offset) => map.at(offset),
+          offset,
+          regionAt: (at) => map.at(at),
           snippets,
           defs: table.defs,
           root: project?.root ?? null,
         });
-        return { isIncomplete: false, items };
+        return withCss(items, await cssCompletionAt(document, map, offset, snippets));
       }
       if (!document || !SOURCE_KINDS.has(document.kind)) {
         return null;
@@ -101,6 +119,10 @@ export const completionFeature = {
         snippets,
         crossFile,
       });
+      const css = await cssCompletionAt(document, map, offset, snippets);
+      if (css) {
+        return withCss(items, css); // a `style` attribute
+      }
       const javascript = javascriptContext(context.javascript, document, offset, map, token);
       if (!javascript) {
         return { isIncomplete: false, items };
@@ -134,6 +156,16 @@ export const completionFeature = {
     });
   },
 };
+
+/**
+ * The Avenx items, then the CSS service's that name something else.
+ * @param {import('vscode-languageserver/node').CompletionItem[]} items
+ * @param {{ items: import('vscode-languageserver/node').CompletionItem[], isIncomplete: boolean } | null} css
+ * @returns {import('vscode-languageserver/node').CompletionList}
+ */
+function withCss(items, css) {
+  return css ? { isIncomplete: css.isIncomplete, items: mergeItems(items, css.items) } : { isIncomplete: false, items };
+}
 
 /**
  * The Avenx items, then TypeScript's that name something else: an Avenx item

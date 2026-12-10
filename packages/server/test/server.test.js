@@ -67,6 +67,7 @@ describe('initialize', () => {
       'formatting',
       'codeActions',
       'javascript',
+      'css',
       'status',
     ]);
     const { capabilities } = await start().initialize();
@@ -97,6 +98,7 @@ describe('initialize', () => {
       semanticTokensProvider: { legend: LEGEND, full: { delta: true }, range: true },
       documentFormattingProvider: true,
       codeActionProvider: { codeActionKinds: ['quickfix', 'refactor.extract'] },
+      colorProvider: true,
     });
   });
 

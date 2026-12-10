@@ -50,6 +50,20 @@ describe('@def declarations', () => {
       ['gap', '1rem'],
     ]);
     expect(named(CSS, defs)).toEqual(['primary', 'primary-hover', 'gap']);
+    // The whole declaration and the value, for the virtual CSS and color swatches.
+    expect(defs.map((def) => CSS.slice(def.at, def.stop))).toEqual([
+      '@def primary  #6366f1 ;',
+      '@def primary-hover #4f46e5;',
+      '@def gap 1rem;',
+    ]);
+    expect(defs.map((def) => CSS.slice(def.valueStart, def.valueEnd))).toEqual(['#6366f1', '#4f46e5', '1rem']);
+  });
+
+  it('gives the value range without trailing blanks', () => {
+    const text = '<@global>\n  @def gap   2rem  ;\n</@global>';
+    const [def] = declaredDefs(text);
+    expect(text.slice(def.valueStart, def.valueEnd)).toBe('2rem');
+    expect(text.slice(def.at, def.stop)).toBe('@def gap   2rem  ;');
   });
 
   it('ignores @def outside the first <@global> and declarations without a value', () => {

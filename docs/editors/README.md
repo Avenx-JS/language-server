@@ -70,6 +70,9 @@ Diagnostics while typing, completion, hover, go to definition and references, re
 tokens, formatting and quick fixes for Avenx templates and declarations; in `<action>` bodies and template
 expressions also JavaScript completion (`console.`, `items.map`), types on hover, signature help (`Math.max(`) and go
 to (type) definition into modules and packages, from TypeScript, which the server bundles. Signature help needs a client that asks for it: the guides say how.
+In stylesheet sections and `style="…"` attributes: CSS property and value completion, hover documentation, color
+swatches with a color picker (`textDocument/documentColor`) and CSS validation, from the CSS language service VS Code
+uses, which the server bundles too.
 
 ## Configuration
 
@@ -91,6 +94,7 @@ Set `useWorkspaceAvenxCore: false` for projects you do not trust; the server the
 | `avenx.diagnostics.accessibility`      | `true`  | Accessibility findings (`AVX_W65`…`75`)        |
 | `avenx.diagnostics.componentTagNaming` | `true`  | Component tag casing                           |
 | `avenx.diagnostics.typeCheck`          | `off`   | TypeScript type errors: `warning` or `error`   |
+| `avenx.diagnostics.css`                | `true`  | CSS validation of stylesheets and `style=""`   |
 | `avenx.completion.snippets`            | `true`  | Completions with tab stops (off: plain text)   |
 | `avenx.format.enable`                  | `true`  | Formatting                                     |
 

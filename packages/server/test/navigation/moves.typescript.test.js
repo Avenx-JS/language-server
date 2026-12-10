@@ -51,10 +51,11 @@ function editsOf(specifier, { oldFileExists }) {
 describe("TypeScript's import update after the server's", () => {
   it('rewrites an import the server did not update (control)', () => {
     expect(editsOf('./guards/auth.guard.js', { oldFileExists: false })).toEqual(['./guards/session.guard.js']);
-  });
+  }, 30000);
 
+  // Two TypeScript services with the default library: slow under coverage.
   it('leaves an import the server already updated alone', () => {
     expect(editsOf('./guards/session.guard.js', { oldFileExists: false })).toEqual([]);
     expect(editsOf('./guards/session.guard.js', { oldFileExists: true })).toEqual([]);
-  });
+  }, 30000);
 });

@@ -52,6 +52,10 @@ const DECLARATION = /@def\s+([\w-]+)\s+([^;]+);/dg;
  * @property {string} value Trimmed.
  * @property {number} start Offset of the name.
  * @property {number} end Past the name.
+ * @property {number} at Offset of `@def`.
+ * @property {number} stop Past the `;`.
+ * @property {number} valueStart Offset of the value.
+ * @property {number} valueEnd Past the value (trimmed).
  */
 
 /**
@@ -89,12 +93,19 @@ export function declaredDefs(css) {
     return [];
   }
   const innerStart = section.index + '<@global>'.length;
-  return [...section[1].matchAll(DECLARATION)].map((match) => ({
-    name: match[1],
-    value: match[2].trim(),
-    start: innerStart + match.indices[1][0],
-    end: innerStart + match.indices[1][1],
-  }));
+  return [...section[1].matchAll(DECLARATION)].map((match) => {
+    const valueStart = innerStart + match.indices[2][0];
+    return {
+      name: match[1],
+      value: match[2].trim(),
+      start: innerStart + match.indices[1][0],
+      end: innerStart + match.indices[1][1],
+      at: innerStart + match.index,
+      stop: innerStart + match.indices[0][1],
+      valueStart,
+      valueEnd: valueStart + match[2].trimEnd().length,
+    };
+  });
 }
 
 /**

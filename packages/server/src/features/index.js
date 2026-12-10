@@ -1,4 +1,5 @@
 import { completionFeature } from './completion.js';
+import { cssFeature } from './css.js';
 import { diagnosticsFeature } from './diagnostics.js';
 import { documentsFeature } from './documents.js';
 import { hoverFeature } from './hover.js';
@@ -62,6 +63,9 @@ import { settingsFeature } from './settings.js';
  * @property {import('../javascript/registry.js').JavaScriptRegistry} [javascript]
  *   The TypeScript language service per project, on the components' generated JavaScript files; set by the
  *   javascript feature. TypeScript is loaded on the first `serviceFor`, never before.
+ * @property {import('../css/registry.js').CssRegistry} [css]
+ *   The CSS language service on stylesheets and `style` attributes; set by the css feature. Loaded on the
+ *   first `contextFor`, never before.
  * @property {Record<string, unknown>} initializationOptions
  *   The client's `initializationOptions`, always an object.
  * @property {import('../settings.js').SettingsStore} settings
@@ -104,5 +108,6 @@ export const features = Object.freeze([
   formattingFeature,
   codeActionsFeature,
   javascriptFeature,
+  cssFeature,
   statusFeature,
 ]);

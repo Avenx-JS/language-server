@@ -29,7 +29,14 @@ describe('resolveSettings', () => {
 
   it('has the defaults of #23', () => {
     expect(DEFAULT_SETTINGS).toEqual({
-      diagnostics: { enable: true, debounceMs: 150, accessibility: true, componentTagNaming: true, typeCheck: 'off' },
+      diagnostics: {
+        enable: true,
+        debounceMs: 150,
+        accessibility: true,
+        componentTagNaming: true,
+        typeCheck: 'off',
+        css: true,
+      },
       completion: { snippets: true },
       format: { enable: true },
     });
@@ -43,11 +50,18 @@ describe('resolveSettings', () => {
         accessibility: false,
         componentTagNaming: false,
         typeCheck: 'error',
+        css: false,
       },
       completion: { snippets: false },
       format: { enable: false },
     };
     expect(resolveSettings(raw)).toEqual(raw);
+  });
+
+  it('keeps CSS validation on for a non-boolean value', () => {
+    for (const css of ['off', 0, null]) {
+      expect(resolveSettings({ diagnostics: { css } }).diagnostics.css).toBe(true);
+    }
   });
 
   it('takes the default delay for a negative, infinite or non-numeric one', () => {

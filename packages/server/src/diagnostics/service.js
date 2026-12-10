@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS } from '../settings.js';
 import { toDiagnostic } from './convert.js';
 import { actionBodies, computeRegions, getRegions } from '../regions/model.js';
 import { Debouncer } from './debouncer.js';
+import { cssDiagnostics } from '../css/features.js';
 import { ActionSyntaxCheck, typeCheckRecords } from './javascript.js';
 import { lintFile } from './lint.js';
 import { placeUnitRecords } from './place.js';
@@ -58,6 +59,8 @@ export class DiagnosticsService {
    *   their delay and which static checks run; the defaults without.
    * @param {() => import('../javascript/registry.js').JavaScriptRegistry | undefined} [options.javascript]
    *   The JavaScript services, for the type check (`avenx.diagnostics.typeCheck`); none without.
+   * @param {() => import('../css/registry.js').CssRegistry | undefined} [options.css]
+   *   The CSS language service, for CSS validation (`avenx.diagnostics.css`); none without.
    */
   constructor({
     documents,
@@ -70,8 +73,10 @@ export class DiagnosticsService {
     settings = null,
     projectChecks = new ProjectChecks({ logger }),
     javascript = () => undefined,
+    css = () => undefined,
   }) {
     this._javascript = javascript;
+    this._css = css;
     this._projectChecks = projectChecks;
     this._documents = documents;
     this._projects = projects;
@@ -96,6 +101,8 @@ export class DiagnosticsService {
     /** @type {WeakMap<object, import('../avenx/adapter.js').ActionParser | null>} core → action parser */
     this._actionParsers = new WeakMap();
     this._actionSyntax = new ActionSyntaxCheck();
+    /** @type {Map<string, { version: number | null, text: string, diagnostics: import('vscode-languageserver/node').Diagnostic[] }>} URI → CSS validation */
+    this._cssResults = new Map();
     /** Number of checks run, for tests and logs. */
     this.stats = { unitChecks: 0, projectChecks: 0 };
   }
@@ -152,6 +159,7 @@ export class DiagnosticsService {
   /** @param {import('../documents/document.js').AvenxDocument} document */
   documentClosed(document) {
     this._clear(document.uri);
+    this._cssResults.delete(document.uri);
     const open = this._openByPath();
     const unit = this._unitFor(document.uri);
     if (unit && !open.has(unit.key) && !open.has(pathKey(unit.cssPath))) {
@@ -346,6 +354,7 @@ export class DiagnosticsService {
     let records = [];
     if (!settings.enable) {
       // `avenx.diagnostics.enable` is off: an empty result, so what was shown goes away.
+      await this._cssCheck(unit, open, false);
       this._setUnitResult(unit, [], open);
       return;
     }
@@ -402,11 +411,42 @@ export class DiagnosticsService {
       jsText: open.get(unit.key)?.text ?? readText(unit.jsPath),
       cssText: hasCss ? (open.get(pathKey(unit.cssPath))?.text ?? readText(unit.cssPath)) : null,
     });
+    await this._cssCheck(unit, open, settings.css);
     this._setUnitResult(
       unit,
       records.filter((record) => files.has(pathKey(record.file))),
       open,
     );
+  }
+
+  /**
+   * The CSS service's validation of a unit's open files: its stylesheet's
+   * sections and its template's `style` attributes (`avenx.diagnostics.css`).
+   * Loads the service the first time a file has CSS. Kept per document
+   * version; {@link DiagnosticsService#_diagnosticsFor} adds them.
+   * @param {Unit} unit
+   * @param {Map<string, import('../documents/document.js').AvenxDocument>} open
+   * @param {boolean} enabled Off: what was kept is dropped.
+   */
+  async _cssCheck(unit, open, enabled) {
+    const registry = this._css();
+    for (const key of [unit.key, pathKey(unit.cssPath)]) {
+      const document = open.get(key);
+      if (!document) {
+        continue;
+      }
+      let diagnostics = [];
+      if (enabled && registry) {
+        try {
+          const map = getRegions(document, unit.project.core.markupParser ?? null);
+          const context = await registry.contextFor(document, map);
+          diagnostics = context ? cssDiagnostics(context, document) : [];
+        } catch (error) {
+          this._logger?.debug(`CSS validation of ${document.uri} failed: ${formatError(error)}`);
+        }
+      }
+      this._cssResults.set(document.uri, { version: document.version, text: document.text, diagnostics });
+    }
   }
 
   /**
@@ -617,9 +657,16 @@ export class DiagnosticsService {
     // static check's exact range.
     const where = ({ code, range }) => `${code}|${range.start.line}`;
     const linted = new Set(converted.filter((entry) => entry.lint).map((entry) => where(entry.diagnostic)));
-    return converted
+    const diagnostics = converted
       .filter((entry) => entry.lint || !linted.has(where(entry.diagnostic)))
       .map((entry) => entry.diagnostic);
+    // The CSS service's findings of this very text, on lines `avenx check` has nothing to say about.
+    const css = this._cssResults.get(document.uri);
+    if (css && css.version === document.version && css.text === document.text) {
+      const lines = new Set(diagnostics.map((diagnostic) => diagnostic.range.start.line));
+      diagnostics.push(...css.diagnostics.filter((diagnostic) => !lines.has(diagnostic.range.start.line)));
+    }
+    return diagnostics;
   }
 
   /**
