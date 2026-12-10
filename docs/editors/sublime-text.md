@@ -14,7 +14,7 @@ Sublime Text needs a syntax for the `avenx` files, otherwise they open as JavaSc
 ```yaml
 %YAML 1.2
 ---
-# Avenx-JS components, pages, bridges, guards and their stylesheets.
+# Avenx-JS components, pages and their stylesheets.
 # Highlighting is inherited from HTML until there is an Avenx grammar.
 name: Avenx
 scope: source.avenx
@@ -23,14 +23,13 @@ extends: Packages/HTML/HTML.sublime-syntax
 file_extensions:
   - component.js
   - page.js
-  - bridge.js
-  - guard.js
   - component.css
   - page.css
 contexts: {}
 ```
 
-Compound extensions such as `component.js` are matched before `js`. `avenx.config.json` keeps the JSON syntax.
+Compound extensions such as `component.js` are matched before `js`. App files, bridges and guards (`*.app.js`,
+`*.bridge.js`, `*.guard.js`) keep the JavaScript syntax, and `avenx.config.json` keeps the JSON syntax.
 
 Check: open a component; the syntax in the bottom-right corner reads `Avenx`.
 
@@ -44,7 +43,7 @@ _Preferences → Package Settings → LSP → Settings_, in `LSP.sublime-setting
     "avenx": {
       "enabled": true,
       "command": ["avenx-language-server", "--stdio"],
-      "selector": "source.avenx | source.json",
+      "selector": "source.avenx | source.js | source.json",
       "initializationOptions": {
         "logLevel": "info",
         "useWorkspaceAvenxCore": true
@@ -58,7 +57,9 @@ _Preferences → Package Settings → LSP → Settings_, in `LSP.sublime-setting
 }
 ```
 
-`source.json` attaches the server to `avenx.config.json`; it ignores all other JSON files. The LSP package expands
+`source.json` attaches the server to `avenx.config.json`, `source.js` to app files, bridges and guards; it answers
+nothing for other JSON and JavaScript files. In app files, bridges and guards, hover on an import may show the answers
+of your JavaScript server (LSP-typescript) and the Avenx server. The LSP package expands
 the dotted `settings` keys and answers `workspace/configuration` from them. On Windows, if the server does not start,
 use `"command": ["cmd.exe", "/c", "avenx-language-server", "--stdio"]`.
 

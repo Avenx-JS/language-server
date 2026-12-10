@@ -445,7 +445,7 @@ side by side, and `avenx generate` / `avenx destroy` treat the pair as one unit,
 stylesheet is never what the build expects.
 
 In VS Code, TypeScript updates imports on a move too (`javascript.updateImportsOnFileMove.enabled`), in `javascript`
-documents such as `*.app.js`. It asks after the files have moved (`getEditsForFileRename`) and only rewrites imports
+documents: app files, bridges and guards, which the extension leaves in the JavaScript language. It asks after the files have moved (`getEditsForFileRename`) and only rewrites imports
 that still point to the old path, so the ones the server updated before the move are not edited twice
 (`test/navigation/moves.typescript.test.js` checks this against the TypeScript the server ships).
 

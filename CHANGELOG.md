@@ -35,7 +35,9 @@ it has one, else the one bundled with the server.
   own TypeScript is preferred when it has the bundled major version or newer, and never loaded with
   `useWorkspaceAvenxCore: false`. One service per project, disposed after 5 minutes without an open document. See
   [JavaScript service](packages/server/README.md#javascript-service).
-- **Editor guides** for Neovim, Zed, Helix, Sublime Text and JetBrains IDEs (LSP4IJ) in `docs/editors/`.
+- **Editor guides** for Neovim, Zed, Helix, Sublime Text and JetBrains IDEs (LSP4IJ) in `docs/editors/`. Like the VS
+  Code extension, they keep app files, bridges and guards in the JavaScript language and attach the server next to
+  the editor's JavaScript server.
 
 ### Added — language features
 

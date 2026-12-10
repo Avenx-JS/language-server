@@ -26,10 +26,11 @@ repository = "https://github.com/Avenx-JS/language-server"
 
 [language_servers.avenx-language-server]
 name = "Avenx Language Server"
-languages = ["Avenx", "JSON"]
+languages = ["Avenx", "JavaScript", "JSON"]
 
 [language_servers.avenx-language-server.language_ids]
 "Avenx" = "avenx"
+"JavaScript" = "javascript"
 "JSON" = "json"
 
 [grammars.html]
@@ -104,7 +105,7 @@ zed::register_extension!(AvenxExtension);
 ```toml
 name = "Avenx"
 grammar = "html"
-path_suffixes = ["component.js", "page.js", "bridge.js", "guard.js", "component.css", "page.css"]
+path_suffixes = ["component.js", "page.js", "component.css", "page.css"]
 block_comment = ["<!-- ", " -->"]
 tab_size = 2
 ```
@@ -132,7 +133,7 @@ over extensions). The server's options go under `lsp`:
 ```jsonc
 {
   "file_types": {
-    "Avenx": ["*.component.js", "*.page.js", "*.bridge.js", "*.guard.js", "*.component.css", "*.page.css"],
+    "Avenx": ["*.component.js", "*.page.js", "*.component.css", "*.page.css"],
   },
   "lsp": {
     "avenx-language-server": {
@@ -150,7 +151,10 @@ over extensions). The server's options go under `lsp`:
 }
 ```
 
-`avenx.config.json` stays `JSON`; the server is attached to JSON files and ignores all but `avenx.config.json`.
+App files, bridges and guards (`*.app.js`, `*.bridge.js`, `*.guard.js`) stay `JavaScript` with Zed's own JavaScript
+server, and `avenx.config.json` stays `JSON`. The server is attached to all JavaScript and JSON files and answers
+nothing for those that are not Avenx modules or `avenx.config.json`. In a bridge, hover on an import may show the
+answers of both servers.
 
 ## Check
 

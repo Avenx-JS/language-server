@@ -32,8 +32,6 @@ language-id = "avenx"
 file-types = [
   { glob = "*.component.js" },
   { glob = "*.page.js" },
-  { glob = "*.bridge.js" },
-  { glob = "*.guard.js" },
   { glob = "*.component.css" },
   { glob = "*.page.css" },
 ]
@@ -52,9 +50,18 @@ file-types = [{ glob = "avenx.config.json" }]
 roots = ["avenx.config.json"]
 language-servers = ["vscode-json-language-server", "avenx"]
 grammar = "json"
+
+# App files, bridges and guards stay JavaScript, with the Avenx server attached as well.
+# Helix attaches servers per language, so the server gets every JavaScript file and
+# answers nothing for those that are not Avenx modules.
+[[language]]
+name = "javascript"
+language-servers = ["typescript-language-server", "avenx"]
 ```
 
-Drop `vscode-json-language-server` from the last block if it is not installed.
+Drop `vscode-json-language-server` from the `avenx-config` block if it is not installed. The `javascript` block only
+changes the servers of the built-in language; keep your own JavaScript server first in the list. Hover on an import in
+a bridge may show both servers' answers.
 
 ## 2. Highlighting
 

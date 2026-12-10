@@ -18,15 +18,15 @@ vim.filetype.add({
   pattern = {
     ['.+%.component%.js'] = 'avenx',
     ['.+%.page%.js'] = 'avenx',
-    ['.+%.bridge%.js'] = 'avenx',
-    ['.+%.guard%.js'] = 'avenx',
     ['.+%.component%.css'] = 'avenx',
     ['.+%.page%.css'] = 'avenx',
   },
 })
 ```
 
-`avenx.config.json` keeps the file type `json`.
+App files, bridges and guards (`*.app.js`, `*.bridge.js`, `*.guard.js`) keep the file type `javascript`, so your
+JavaScript server still works in them; the Avenx server attaches to them as well (step 3). `avenx.config.json` keeps
+the file type `json`.
 
 Check with `:set filetype?` in a component: it must print `filetype=avenx`.
 
@@ -52,11 +52,17 @@ The server's semantic tokens are applied on top automatically.
 ```lua
 vim.lsp.config('avenx', {
   cmd = { 'avenx-language-server', '--stdio' },
-  filetypes = { 'avenx', 'json' },
-  -- Attach to avenx files and to avenx.config.json, not to every JSON file.
+  filetypes = { 'avenx', 'javascript', 'json' },
+  -- Attach to avenx files, app files, bridges, guards and avenx.config.json,
+  -- not to every JavaScript or JSON file.
   root_dir = function(bufnr, on_dir)
     local name = vim.fs.basename(vim.api.nvim_buf_get_name(bufnr))
-    if vim.bo[bufnr].filetype == 'json' and name ~= 'avenx.config.json' then
+    local filetype = vim.bo[bufnr].filetype
+    if filetype == 'json' and name ~= 'avenx.config.json' then
+      return
+    end
+    if filetype == 'javascript' and not name:match('.+%.app%.js$') and not name:match('.+%.bridge%.js$')
+      and not name:match('.+%.guard%.js$') then
       return
     end
     on_dir(vim.fs.root(bufnr, { 'avenx.config.json', 'package.json', '.git' }))
@@ -78,6 +84,9 @@ vim.lsp.config('avenx', {
 vim.lsp.enable('avenx')
 ```
 
+In app files, bridges and guards, hover and go to definition on an import come from both your JavaScript server
+and the Avenx server, so `K` may show both.
+
 On Windows, if the server does not start, use
 `cmd = { 'cmd.exe', '/c', 'avenx-language-server', '--stdio' }`.
 
@@ -95,9 +104,14 @@ if not configs.avenx then
   configs.avenx = {
     default_config = {
       cmd = { 'avenx-language-server', '--stdio' },
-      filetypes = { 'avenx', 'json' },
+      filetypes = { 'avenx', 'javascript', 'json' },
       root_dir = function(fname)
-        if vim.fs.basename(fname):match('%.json$') and vim.fs.basename(fname) ~= 'avenx.config.json' then
+        local name = vim.fs.basename(fname)
+        if name:match('%.json$') and name ~= 'avenx.config.json' then
+          return nil
+        end
+        if name:match('%.js$') and not name:match('.+%.component%.js$') and not name:match('.+%.page%.js$')
+          and not name:match('.+%.app%.js$') and not name:match('.+%.bridge%.js$') and not name:match('.+%.guard%.js$') then
           return nil
         end
         return require('lspconfig.util').root_pattern('avenx.config.json', 'package.json', '.git')(fname)

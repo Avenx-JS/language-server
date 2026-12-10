@@ -38,16 +38,24 @@ node "<npm root -g>/avenx-language-server/bin/avenx-language-server.js" --stdio
 
 ## Which files go to the server
 
-Use the same language id and file patterns as the VS Code extension:
+Use the same language ids and file patterns as the VS Code extension:
 
-| Files                                                                                       | Language id | Notes                                    |
-| ------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------- |
-| `*.component.js`, `*.page.js`, `*.bridge.js`, `*.guard.js`, `*.component.css`, `*.page.css` | `avenx`     | Must **not** be opened as JavaScript/CSS |
-| `avenx.config.json`                                                                         | `json`      | Stays JSON; the server attaches as well  |
+| Files                                                          | Language id  | Notes                                                       |
+| -------------------------------------------------------------- | ------------ | ----------------------------------------------------------- |
+| `*.component.js`, `*.page.js`, `*.component.css`, `*.page.css` | `avenx`      | Must **not** be opened as JavaScript/CSS                    |
+| `*.app.js`, `*.bridge.js`, `*.guard.js`                        | `javascript` | Stay JavaScript; the server attaches next to your JS server |
+| `avenx.config.json`                                            | `json`       | Stays JSON; the server attaches as well                     |
 
-Avenx files are not JavaScript: a JavaScript language server attached to them reports errors on every template.
-Each guide therefore first teaches the editor to recognize these patterns as their own file type (`avenx`) and only
-then attaches the server.
+Components and pages are not JavaScript: a JavaScript language server attached to them reports errors on every
+template. Each guide therefore first teaches the editor to recognize these patterns as their own file type (`avenx`)
+and only then attaches the server.
+
+App files, bridges and guards are plain JavaScript modules. They keep the editor's JavaScript support (completion,
+types, refactorings), and the Avenx server adds what only it knows: Avenx diagnostics and quick fixes, go to
+definition and references into components and templates, and document links. Hover and go to definition on an import
+come from both servers and may show up twice; the VS Code extension drops the Avenx answers there, other editors show
+both. Editors that attach a server to all JavaScript files or none (Helix, Sublime Text, Zed) send it every
+JavaScript file; that is fine, the server answers nothing for those that are not Avenx modules.
 
 The server detects the file kind (component, page, stylesheet, bridge, guard, config) from the file **name**, not from
 the language id. The language id only decides which files the editor sends. Files the server does not know (for

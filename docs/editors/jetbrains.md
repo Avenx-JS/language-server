@@ -8,7 +8,9 @@ Works in every JetBrains IDE (IntelliJ IDEA, WebStorm, …, Community editions i
 
 ## 1. File type detection
 
-Avenx files must not be opened as JavaScript, or the IDE's JavaScript support reports errors on every template.
+Components, pages and their stylesheets must not be opened as JavaScript, or the IDE's JavaScript support reports
+errors on every template. App files, bridges and guards (`*.app.js`, `*.bridge.js`, `*.guard.js`) are plain JavaScript
+and stay so.
 
 _Settings → Editor → File Types_, select **HTML** (highlighting of templates and tags, no JavaScript inspections),
 and add under _File name patterns_:
@@ -16,8 +18,6 @@ and add under _File name patterns_:
 ```text
 *.component.js
 *.page.js
-*.bridge.js
-*.guard.js
 *.component.css
 *.page.css
 ```
@@ -35,12 +35,13 @@ _Settings → Languages & Frameworks → Language Servers_, **+** (New Language 
   - Name: `Avenx`
   - Command: `avenx-language-server --stdio`
     (on Windows `avenx-language-server.cmd --stdio`)
-- **Mappings** tab, _File name patterns_, add two rows:
+- **Mappings** tab, _File name patterns_, add three rows:
 
-  | File type | File name patterns                                                           | Language Id |
-  | --------- | ---------------------------------------------------------------------------- | ----------- |
-  | HTML      | `*.component.js;*.page.js;*.bridge.js;*.guard.js;*.component.css;*.page.css` | `avenx`     |
-  | JSON      | `avenx.config.json`                                                          | `json`      |
+  | File type  | File name patterns                                    | Language Id  |
+  | ---------- | ----------------------------------------------------- | ------------ |
+  | HTML       | `*.component.js;*.page.js;*.component.css;*.page.css` | `avenx`      |
+  | JavaScript | `*.app.js;*.bridge.js;*.guard.js`                     | `javascript` |
+  | JSON       | `avenx.config.json`                                   | `json`       |
 
 - **Configuration** tab
   - Server / _Initialization options_:
@@ -55,7 +56,9 @@ _Settings → Languages & Frameworks → Language Servers_, **+** (New Language 
     { "avenx": { "diagnostics": { "accessibility": true, "componentTagNaming": true } } }
     ```
 
-Only files matching these patterns are sent to the server; ordinary HTML files are not.
+Only files matching these patterns are sent to the server; ordinary HTML and JavaScript files are not. In app files,
+bridges and guards the IDE's own JavaScript support keeps working; hover on an import may show its answer and the
+server's.
 
 ## Check
 
