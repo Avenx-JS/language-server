@@ -22,7 +22,18 @@ import { fileURLToPath } from 'node:url';
 import { pathKey } from '../project/paths.js';
 
 /** Fallback when the catalogue has no entry for a code. */
-export const ERRORS_DOCS_URL = 'https://avenx-js.com/troubleshooting/errors';
+export const ERRORS_DOCS_URL = 'https://docs.avenx-js.com/troubleshooting/errors/';
+
+/**
+ * The anchor the documentation gives every Avenx code (`#avx_w41`), or null
+ * for a code that is not one. Wins over the catalogue's docsUrl: avenx-core
+ * before 1.0.0-rc.2 names avenx-js.com, which serves no documentation.
+ * @param {string | number | undefined} code
+ * @returns {string | null}
+ */
+export function errorDocsUrl(code) {
+  return typeof code === 'string' && /^AVX_[A-Z]+\d+$/.test(code) ? `${ERRORS_DOCS_URL}#${code.toLowerCase()}` : null;
+}
 
 /**
  * avenx-core modules the checker needs, by path inside the package. The
@@ -236,7 +247,7 @@ export class Checker {
    */
   docsUrl(code) {
     const url = this._entry(code)?.docsUrl;
-    return typeof url === 'string' && url ? url : ERRORS_DOCS_URL;
+    return errorDocsUrl(code) ?? (typeof url === 'string' && url ? url : ERRORS_DOCS_URL);
   }
 
   /**

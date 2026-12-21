@@ -99,8 +99,8 @@ describe('Checker', () => {
   });
 
   it('links each code to its documentation', () => {
-    expect(checker.docsUrl('AVX_C01')).toMatch(/^https:\/\/avenx-js\.com\/troubleshooting\/errors#/);
-    expect(checker.docsUrl('AVX_NOPE')).toBe(ERRORS_DOCS_URL);
+    expect(checker.docsUrl('AVX_C01')).toBe('https://docs.avenx-js.com/troubleshooting/errors/#avx_c01');
+    expect(checker.docsUrl('nope')).toBe(ERRORS_DOCS_URL);
     expect(checker.remedies('AVX_NOPE')).toEqual([]);
   });
 });

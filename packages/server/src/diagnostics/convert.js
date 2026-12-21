@@ -1,5 +1,5 @@
 import { DiagnosticSeverity, DiagnosticTag } from 'vscode-languageserver/node';
-import { ERRORS_DOCS_URL, parseCodeFrame } from '../avenx/check.js';
+import { ERRORS_DOCS_URL, errorDocsUrl, parseCodeFrame } from '../avenx/check.js';
 
 export const SOURCE = 'avenx';
 
@@ -36,7 +36,9 @@ export function toDiagnostic(record, document, { catalogue = null, relatedInform
     range,
     severity: SEVERITIES[record.severity] ?? DiagnosticSeverity.Warning,
     code: record.code,
-    codeDescription: { href: record.docsUrl ?? catalogue?.docsUrl(record.code) ?? ERRORS_DOCS_URL },
+    codeDescription: {
+      href: errorDocsUrl(record.code) ?? record.docsUrl ?? catalogue?.docsUrl(record.code) ?? ERRORS_DOCS_URL,
+    },
     source: record.source ?? SOURCE,
     message,
     ...(record.tags?.includes('unnecessary') ? { tags: [DiagnosticTag.Unnecessary] } : {}),

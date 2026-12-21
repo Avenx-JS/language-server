@@ -102,7 +102,9 @@ describe('push diagnostics', () => {
       severity: DiagnosticSeverity.Warning,
       code: 'AVX_W03',
       source: 'avenx',
-      codeDescription: { href: expect.stringMatching(/^https:\/\/avenx-js\.com\//) },
+      codeDescription: {
+        href: expect.stringMatching(/^https:\/\/docs\.avenx-js\.com\/troubleshooting\/errors\/#avx_w03$/),
+      },
     });
     expect(diagnostic.message).toMatch(/Undeclared variable or method "missing"/);
     expect(diagnostic.message).not.toContain('\u001b');
