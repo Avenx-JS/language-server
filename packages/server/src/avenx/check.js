@@ -25,14 +25,15 @@ import { pathKey } from '../project/paths.js';
 export const ERRORS_DOCS_URL = 'https://docs.avenx-js.com/troubleshooting/errors/';
 
 /**
- * The anchor the documentation gives every Avenx code (`#avx_w41`), or null
- * for a code that is not one. Wins over the catalogue's docsUrl: avenx-core
+ * The anchor the documentation gives every avenx-core code (`#avx_w41`), or
+ * null for any other: the server's own codes (`AVX_LS01`) are documented in its
+ * README. Wins over the catalogue's docsUrl: avenx-core
  * before 1.0.0-rc.2 names avenx-js.com, which serves no documentation.
  * @param {string | number | undefined} code
  * @returns {string | null}
  */
 export function errorDocsUrl(code) {
-  return typeof code === 'string' && /^AVX_[A-Z]+\d+$/.test(code) ? `${ERRORS_DOCS_URL}#${code.toLowerCase()}` : null;
+  return typeof code === 'string' && /^AVX_[A-Z]\d+$/.test(code) ? `${ERRORS_DOCS_URL}#${code.toLowerCase()}` : null;
 }
 
 /**

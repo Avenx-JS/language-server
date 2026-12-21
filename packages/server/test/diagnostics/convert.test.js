@@ -48,6 +48,8 @@ describe('toDiagnostic', () => {
     expect(toDiagnostic({ ...W68, severity: 'error' }, document(CHECKOUT)).severity).toBe(DiagnosticSeverity.Error);
     expect(toDiagnostic(W68, document(CHECKOUT)).codeDescription.href).toBe(`${ERRORS_DOCS_URL}#avx_w68`);
     expect(toDiagnostic({ ...W68, code: 'other' }, document(CHECKOUT)).codeDescription.href).toBe(ERRORS_DOCS_URL);
+    const own = 'https://github.com/Avenx-JS/language-server/tree/main/packages/server#codes-of-the-server';
+    expect(toDiagnostic({ ...W68, code: 'AVX_LS01', docsUrl: own }, document(CHECKOUT)).codeDescription.href).toBe(own);
   });
 
   it('puts remedies the message lacks into relatedInformation, or else into the message', () => {
