@@ -5,7 +5,7 @@ import { positionOf } from './place.js';
 export const TAG_NAMING_CODE = 'component-tag-naming';
 
 /** Where the ESLint rules, and what they check, are documented. */
-export const ESLINT_GUIDE_URL = 'https://avenx-js.com/guides/eslint';
+export const ESLINT_GUIDE_URL = 'https://docs.avenx-js.com/guides/eslint/';
 
 /**
  * @typedef {import('../avenx/check.js').CheckRecord & {

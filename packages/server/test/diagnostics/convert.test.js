@@ -32,7 +32,7 @@ const W68 = {
 };
 
 const catalogue = {
-  docsUrl: (code) => `https://avenx-js.com/troubleshooting/errors#${code.toLowerCase()}`,
+  docsUrl: () => 'https://avenx-js.com/troubleshooting/errors#stale',
   remedies: () => ['Associate a <label>.', 'Add an aria-label.'],
 };
 
@@ -42,11 +42,14 @@ describe('toDiagnostic', () => {
     expect(diagnostic).toMatchObject({
       severity: DiagnosticSeverity.Warning,
       code: 'AVX_W68',
-      codeDescription: { href: 'https://avenx-js.com/troubleshooting/errors#avx_w68' },
+      codeDescription: { href: 'https://docs.avenx-js.com/troubleshooting/errors/#avx_w68' },
       source: 'avenx',
     });
     expect(toDiagnostic({ ...W68, severity: 'error' }, document(CHECKOUT)).severity).toBe(DiagnosticSeverity.Error);
-    expect(toDiagnostic(W68, document(CHECKOUT)).codeDescription.href).toBe(ERRORS_DOCS_URL);
+    expect(toDiagnostic(W68, document(CHECKOUT)).codeDescription.href).toBe(`${ERRORS_DOCS_URL}#avx_w68`);
+    expect(toDiagnostic({ ...W68, code: 'other' }, document(CHECKOUT)).codeDescription.href).toBe(ERRORS_DOCS_URL);
+    const own = 'https://github.com/Avenx-JS/language-server/tree/main/packages/server#codes-of-the-server';
+    expect(toDiagnostic({ ...W68, code: 'AVX_LS01', docsUrl: own }, document(CHECKOUT)).codeDescription.href).toBe(own);
   });
 
   it('puts remedies the message lacks into relatedInformation, or else into the message', () => {
